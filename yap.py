@@ -2,8 +2,15 @@
 """yap — hold Ctrl+Shift, talk, release: your words are typed wherever you are."""
 
 import os
-import subprocess
 import sys
+
+if __name__ == "__main__" and "--setup" in sys.argv[1:]:
+    # Fast path for the settings window: skip Tk, audio and keyboard libraries.
+    import yap_settings
+
+    sys.exit(0 if yap_settings.run_settings() else 1)
+
+import subprocess
 import threading
 import time
 import tkinter as tk
@@ -263,10 +270,6 @@ def add_start_menu_shortcut():
 if __name__ == "__main__":
     if "--version" in sys.argv:
         sys.exit(print(f"yap {core.__version__}"))
-    if "--setup" in sys.argv:
-        import yap_settings
-
-        sys.exit(0 if yap_settings.run_settings(CFG) else 1)
     if not core.single_instance():
         # yap is already running (e.g. opened again from the Start menu or Launchpad): show settings.
         subprocess.run(settings_cmd())

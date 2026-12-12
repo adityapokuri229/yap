@@ -4,13 +4,19 @@
 Groq Whisper first, local whisper.cpp when offline. `yap --setup` opens the settings window.
 """
 
-import math
 import os
+import sys
+
+if "--setup" in sys.argv[1:]:
+    # Fast path for the app menu: become the settings window before loading GTK, evdev or numpy.
+    _settings = os.path.join(os.path.dirname(os.path.realpath(__file__)), "yap_settings.py")
+    os.execv(sys.executable, [sys.executable, _settings, "--native"])
+
+import math
 import re
 import select
 import shutil
 import subprocess
-import sys
 import tempfile
 import threading
 import time

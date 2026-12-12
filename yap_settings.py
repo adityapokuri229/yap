@@ -175,7 +175,8 @@ def _run_gtk(html, make_api):
     view.load_html(html, "file:///")
     win.add(view)
     win.connect("destroy", Gtk.main_quit)
-    win.show_all()  # appear right away (dark background); the form fades in once it's filled in
+    view.show()
+    win.realize()  # build it off-screen; show() maps it once the form is filled in (fastest to usable)
     Gtk.main()
     return api
 
