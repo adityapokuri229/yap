@@ -120,7 +120,6 @@ All keys:
 | `llm_prompt` | `""` | Advanced: a custom prompt that replaces both built-in prompts and runs every dictation. |
 | `llm_model` | `qwen/qwen3.8-27b` | Groq chat model for clean-up. If Groq retires it, pick another from `GET /openai/v1/models`. |
 | `hotkey_hold_ms` | `150` | How long Ctrl+Shift must be held before recording. |
-| `auto_update` | `true` | Install new GitHub releases automatically (checked daily, SHA-256 verified). Skipped in git checkouts. |
 | `x`, `y`, `width`, `height`, `bar_count` | `36, 48, 88, 26, 8` | Pill position/size. |
 
 ## Step 4: Language and style (`whisper_prompt`)
@@ -197,6 +196,9 @@ What to tell the user:
 Any text in `llm_prompt` replaces both built-in prompts (`DEFAULT_LLM_PROMPT`, `INTENT_PROMPT`) and runs on every dictation.
 
 If the LLM call fails, the original transcript is typed, so it never blocks dictation.
+
+Updates are automatic for installed copies (daily check of GitHub releases, SHA-256 verified); there is no
+setting to turn them off. Git checkouts are skipped: update those with `git pull && ./update.sh`.
 
 ## Step 5: Verify with the user
 

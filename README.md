@@ -17,7 +17,7 @@ No subscription, no account, no Electron, no clipboard. About 1,800 lines of Pyt
 
 - **It types what you meant, not what you said.** "Meet at 7, sorry 8" becomes "Meet at 8 PM". Spoken lists become
   numbered lists, "new line" makes a new line, um and uh disappear, misheard names get fixed.
-- **A real app.** It sits in your app menu, has a clean settings window and updates itself.
+- **A real app.** It sits in your app menu, has a clean settings window and keeps itself up to date.
 - **Fast.** Groq's `whisper-large-v3-turbo` plus a quick clean-up: text lands in about a second.
 - **Tiny.** No Electron, no background browser. The Linux app idles at about 50 MB of RAM and ~0% CPU.
 - **Works where others don't.** Real keystrokes, so it works in any app, including GNOME on Wayland. Your clipboard
@@ -60,6 +60,7 @@ From source, manual steps, autostart on Windows/macOS and offline mode: [docs/IN
    A small pill with a live waveform appears top-left.
 2. Talk. Let go. Recording continues 0.3 s so your last word isn't cut off.
 3. Groq Whisper transcribes it, an LLM cleans it up, and yap **types** it into the focused field.
+   It waits until you've let go of Shift, Ctrl and Alt, and Caps Lock doesn't change what it types.
    A red dot on the pill means something failed; nothing is typed when no field is focused.
 
 | You say | yap types |
@@ -86,7 +87,6 @@ Changes apply on your next dictation.
 | **Clean-up** | Smart (default): corrections, lists, formatting. Light: only removes um/uh. Off. |
 | **What you talk about** | Helps fix misheard names and jargon ("Grok" → "Groq"). |
 | **Engine** (Linux) | Groq with local fallback, or fully offline. |
-| **Updates** | Automatic (default): new releases install themselves. Or off. |
 
 Settings are saved in `~/.config/yap/config.json` (Windows: `%USERPROFILE%\.config\yap\config.json`).
 Every key, with defaults: [AGENTS.md → Step 3](AGENTS.md#step-3-write-the-config).
@@ -97,7 +97,8 @@ Every key, with defaults: [AGENTS.md → Step 3](AGENTS.md#step-3-write-the-conf
   goes to Groq again for clean-up. Nothing else leaves your machine. No analytics, no telemetry, no account.
 - **Fully offline (Linux):** pick it in settings. Audio never leaves your computer.
 - Your API key is stored only in your local config file (readable only by you).
-- Once a day yap asks GitHub whether there's a new release. Turn it off under **Updates**.
+- Once a day yap asks GitHub whether there's a new release and installs it (checksum-verified). Nothing about you
+  is sent.
 
 ## FAQ
 

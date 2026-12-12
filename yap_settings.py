@@ -25,7 +25,7 @@ STYLES = {
     "hinglish": core.HINGLISH_HINT,
 }
 CLEANUP = {"smart": (True, True), "light": (True, False), "off": (False, False)}
-SIZE = (500, 760)
+SIZE = (500, 620)
 
 
 def _font(name):
@@ -58,7 +58,6 @@ class Api:
             "custom": prompt if style == "custom" else "",
             "clean": clean,
             "context": c.get("llm_context", ""),
-            "update": c.get("auto_update", True),
             "offline_option": self.offline_option,
             "version": core.__version__,
         }
@@ -76,7 +75,6 @@ class Api:
             use_llm=use_llm,
             intent_correction=intent,
             llm_context=d.get("context", ""),
-            auto_update=d.get("update", "on") != "off",
         )
         core.save_config(self.cfg)
         self.saved = True
@@ -177,8 +175,7 @@ def _run_gtk(html, make_api):
     view.load_html(html, "file:///")
     win.add(view)
     win.connect("destroy", Gtk.main_quit)
-    view.show()
-    win.realize()  # build the window off-screen; show() maps it once the page is ready
+    win.show_all()  # appear right away (dark background); the form fades in once it's filled in
     Gtk.main()
     return api
 

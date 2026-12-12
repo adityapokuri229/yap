@@ -1,7 +1,7 @@
 """Auto-update: once a day, install the latest GitHub release and restart.
 
 Each release ships checksums.txt (SHA-256 of every file); a download is used only if it matches.
-Skipped for git checkouts (developers update with git) and when "auto_update" is false.
+Always on for installed copies; skipped for git checkouts (developers update with git).
 """
 
 import hashlib
@@ -122,7 +122,7 @@ def _install_macos(data):
 
 def check_once(cfg, is_busy=lambda: False):
     """Returns the new version if one was installed (the caller should restart)."""
-    if not cfg.get("auto_update", True) or not supported():
+    if not supported():
         return None
     release = json.loads(_get(f"https://api.github.com/repos/{REPO}/releases/latest"))
     tag = release.get("tag_name", "")

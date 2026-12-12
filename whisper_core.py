@@ -13,7 +13,19 @@ import time
 import uuid
 import wave
 
-import numpy as np
+
+
+class _LazyNumpy:
+    """numpy loads on first use: the settings window never needs it and opens faster."""
+
+    def __getattr__(self, name):
+        import numpy
+
+        globals()["np"] = numpy
+        return getattr(numpy, name)
+
+
+np = _LazyNumpy()
 
 __version__ = "0.2.1"
 
@@ -37,7 +49,6 @@ BASE_CONFIG = {
     "hotkey_hold_ms": 150,
     "force_local": False,
     "whisper_prompt": "",
-    "auto_update": True,
 }
 
 # Tested whisper_prompt for casual Gen Z / Hinglish speech (see AGENTS.md, step 4).
@@ -357,7 +368,7 @@ def llm_cleanup(text: str, key: str, prompt: str, model: str = "qwen/qwen3.8-27b
     return cleaned or text
 
 
-def frame_levels(pcm: bytes) -> np.ndarray:
+def frame_levels(pcm: bytes):
     """RMS of each 20 ms frame."""
     n = len(pcm) // FRAME_BYTES
     if n == 0:
@@ -366,7 +377,7 @@ def frame_levels(pcm: bytes) -> np.ndarray:
     return np.sqrt((x**2).mean(axis=1))
 
 
-def _speech_threshold(levels: np.ndarray) -> float:
+def _speech_threshold(levels) -> float:
     floor = float(np.percentile(levels, 20)) if levels.size else 0.0
     return max(SILENCE_RMS, min(4 * floor, 1200))  # capped, so non-stop loud speech still counts
 

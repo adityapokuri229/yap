@@ -25,16 +25,19 @@ body {
 button, a, .opt { transition: color .18s ease, background-color .18s ease, border-color .18s ease, opacity .18s ease; }
 button { font: inherit; letter-spacing: inherit; cursor: pointer; }
 
-main { max-width: 480px; margin: 0 auto; padding: 26px 32px 20px; }
+main { max-width: 480px; margin: 0 auto; padding: 0 32px 28px; opacity: 0; transition: opacity .2s ease-out; }
+body.ready main { opacity: 1; }
 html { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .55) transparent; }
 ::-webkit-scrollbar { width: 4px; height: 4px; background: transparent; }
 ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .55); border-radius: 2px; }
 ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, .85); }
 ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
-main { animation: in .22s ease-out both; }
-@keyframes in { from { opacity: 0; } to { opacity: 1; } }
 
-header { margin-bottom: 4px; }
+header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between;
+  gap: 16px; padding: 22px 0 14px; background: var(--bg); border-bottom: 1px solid transparent;
+  transition: border-color .2s ease; }
+header.scrolled { border-bottom-color: var(--line); }
+.right { display: flex; align-items: center; gap: 12px; }
 h1 { font-size: 26px; font-weight: 600; letter-spacing: -.04em; line-height: 1; }
 .sub { color: var(--muted); font-size: 13px; margin-top: 6px; }
 
@@ -78,18 +81,22 @@ input:focus, textarea:focus { border-color: #4a4e55; }
 .chip.on { background: var(--ink); border-color: var(--ink); color: #08090a; font-weight: 550; }
 #custom { margin-top: 8px; }
 
-footer { display: flex; align-items: center; justify-content: space-between; margin-top: 24px; padding-top: 16px;
-  border-top: 1px solid var(--line); }
-.save { background: var(--ink); color: #08090a; border: 0; border-radius: 8px; padding: 10px 20px; font-size: 14px; font-weight: 550; }
+.save { background: var(--ink); color: #08090a; border: 0; border-radius: 8px; padding: 8px 18px; font-size: 13.5px; font-weight: 550; }
 .save:hover { opacity: .85; }
 .hidden { display: none !important; }
 </style>
 </head>
 <body>
 <main>
-  <header>
-    <h1>yap</h1>
-    <div class="sub">Hold Ctrl+Shift, talk, let go.</div>
+  <header id="top">
+    <div>
+      <h1>yap</h1>
+      <div class="sub">Hold Ctrl+Shift, talk, let go.</div>
+    </div>
+    <div class="right">
+      <span class="meta" id="version"></span>
+      <button class="save" id="save">Save</button>
+    </div>
   </header>
 
   <section id="engine-sec" class="hidden">
@@ -137,19 +144,7 @@ footer { display: flex; align-items: center; justify-content: space-between; mar
     <input id="context" placeholder="e.g. Python, Groq and AI agents. Helps with jargon." spellcheck="false">
   </section>
 
-  <section>
-    <div class="label"><span class="meta">Updates</span></div>
-    <div class="opts row two" data-group="update">
-      <button class="chip" data-v="on">Automatic</button>
-      <button class="chip" data-v="off">Off</button>
-    </div>
-    <div class="hint" id="update-hint"></div>
-  </section>
 
-  <footer>
-    <span class="meta" id="version"></span>
-    <button class="save" id="save">Save</button>
-  </footer>
 </main>
 
 <script>
@@ -173,10 +168,6 @@ const MODE_HINT = {
   online: "Fastest and most accurate. Uses the local model when offline.",
   offline: "Audio never leaves this computer. Slower, English only.",
 };
-const UPDATE_HINT = {
-  on: "Installs new versions in the background.",
-  off: "Stay on this version.",
-};
 const CLEAN_HINT = {
   smart: "Fixes corrections, makes lists, formats times and emails.",
   light: "Only removes um, uh and repeated words.",
@@ -188,7 +179,6 @@ function pick(group, v) {
   state[group] = v;
   document.querySelectorAll(`[data-group="${group}"] > button`).forEach(b => b.classList.toggle("on", b.dataset.v === v));
   if (group === "style") { $("#custom").classList.toggle("hidden", v !== "custom"); $("#style-hint").textContent = STYLE_HINT[v]; }
-  if (group === "update") $("#update-hint").textContent = UPDATE_HINT[v];
   if (group === "clean") $("#clean-hint").textContent = CLEAN_HINT[v];
   if (group === "mode") { const off = v === "offline"; $("#mode-hint").textContent = MODE_HINT[v];
     $("#key-sec").style.opacity = off ? .4 : 1; $("#key").disabled = off;
@@ -211,10 +201,11 @@ $("#save").onclick = async () => {
   if (state.mode !== "offline" && !key) { status("Paste your Groq key first.", "err"); $("#key").focus(); return; }
   $("#save").textContent = "Saving…";
   await call("save", { key, mode: state.mode, style: state.style, custom: $("#custom").value.trim(),
-                       clean: state.clean, update: state.update, context: $("#context").value.trim() });
+                       clean: state.clean, context: $("#context").value.trim() });
   $("#save").textContent = "Saved ✓";
   setTimeout(() => call("close"), 450);
 };
+addEventListener("scroll", () => $("#top").classList.toggle("scrolled", scrollY > 4), { passive: true });
 document.addEventListener("keydown", e => { if (e.key === "Escape") call("close"); });
 
 async function init() {
@@ -222,9 +213,10 @@ async function init() {
   $("#key").value = s.key; $("#context").value = s.context; $("#custom").value = s.custom;
   $("#version").textContent = "v" + s.version;
   if (s.offline_option) $("#engine-sec").classList.remove("hidden");
-  pick("mode", s.mode); pick("style", s.style); pick("clean", s.clean); pick("update", s.update ? "on" : "off");
+  pick("mode", s.mode); pick("style", s.style); pick("clean", s.clean); 
   if (!s.key && s.mode !== "offline") $("#key").focus();
-  call("ready");  // values are filled in: the window can appear
+  document.body.classList.add("ready");  // fade the filled-in form in
+  call("ready");
 }
 if (window.pywebview) init(); else window.addEventListener("pywebviewready", init);
 window.__start = init;  // called by the Linux host once the page has loaded

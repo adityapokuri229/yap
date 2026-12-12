@@ -179,15 +179,27 @@ class WhisperFlowApp:
         if text:
             self.type_text(text)
 
-    def _wait_for_modifiers_up(self, timeout=1.5):
-        """Avoid pasting while Shift is still held (Ctrl+Shift+V means something else)."""
+    MODIFIERS = {keyboard.Key.ctrl, keyboard.Key.ctrl_l, keyboard.Key.ctrl_r, keyboard.Key.shift,
+                 keyboard.Key.shift_l, keyboard.Key.shift_r, keyboard.Key.alt, keyboard.Key.alt_l,
+                 keyboard.Key.alt_r, keyboard.Key.cmd, keyboard.Key.cmd_l, keyboard.Key.cmd_r}
+
+    def _wait_for_modifiers_up(self, timeout=15):
+        """yap types like a keyboard: a Ctrl/Shift/Alt/Cmd still held would turn letters into shortcuts.
+
+        Caps Lock needs no handling here: pynput types Unicode characters, which Caps Lock doesn't change.
+        Returns False if a modifier is still held after the timeout.
+        """
         deadline = time.monotonic() + timeout
-        while self.held and time.monotonic() < deadline:
+        while self.held & self.MODIFIERS and time.monotonic() < deadline:
             time.sleep(0.02)
+        return not self.held & self.MODIFIERS
 
     def type_text(self, text: str):
         """Type the text as keystrokes into whatever is focused (no clipboard)."""
-        self._wait_for_modifiers_up()
+        if not self._wait_for_modifiers_up():
+            print("[yap] a modifier key is still held; not typing", file=sys.stderr, flush=True)
+            self.root.after(0, self.pill.flash_error)
+            return
         # Line breaks are typed as Shift+Enter so chat apps don't send mid-message.
         for i, line in enumerate(text.split("\n")):
             if i:

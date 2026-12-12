@@ -36,6 +36,10 @@ MODEL_PATH = os.path.expanduser(CFG["model_path"])
 SAMPLE_RATE = core.SAMPLE_RATE
 BAR_COUNT = CFG["bar_count"]
 KEY_LEFTCTRL, KEY_LEFTSHIFT, KEY_ENTER, KEY_SPACE, KEY_U = 29, 42, 28, 57, 22  # Linux keycodes for ydotool
+KEY_CAPSLOCK = 58
+# Every key that changes what a typed letter means: typing waits until all are released.
+MODIFIER_KEYS = {29, 97, 42, 54, 56, 100, 125, 126}  # Ctrl, Shift, Alt, Super (left/right)
+MODIFIER_WAIT_S = 15
 UNICODE_PAUSE_S = 0.08
 
 
@@ -153,6 +157,7 @@ class PushToTalkApp:
         self.pcm_chunks = []
         self.lock = threading.Lock()
         self.mods_down = set()
+        self.keyboards = {}
 
     def start_recording(self):
         core.reload_config(CFG)  # cheap: one stat() call
@@ -250,9 +255,35 @@ class PushToTalkApp:
         if not shutil.which("ydotool"):
             core.log("ydotool not found; cannot type")
             return
-        deadline = time.monotonic() + 1.5
+        # yap types like a keyboard, so a Shift still held or Caps Lock on would change every letter.
+        if self.mods_down:
+            core.log("waiting for Ctrl/Shift/Alt to be released before typing")
+        deadline = time.monotonic() + MODIFIER_WAIT_S
         while self.mods_down and time.monotonic() < deadline:
-            time.sleep(0.02)  # wait until Ctrl/Shift are physically released
+            time.sleep(0.02)
+        if self.mods_down:
+            core.log("a modifier key is still held; not typing")
+            GLib.idle_add(self.pill.flash_error)
+            return
+        caps = self._caps_lock_on()
+        if caps:
+            self._keys(KEY_CAPSLOCK)  # off while typing, back on afterwards
+        try:
+            self._type_lines(text)
+        finally:
+            if caps:
+                self._keys(KEY_CAPSLOCK)
+
+    def _caps_lock_on(self) -> bool:
+        for dev in list(self.keyboards.values()):
+            try:
+                if ecodes.LED_CAPSL in dev.leds():
+                    return True
+            except OSError:
+                continue
+        return False
+
+    def _type_lines(self, text: str):
         # Line breaks (lists, paragraphs) are typed as Shift+Enter: a plain Enter
         # would send the message halfway through in chat apps.
         for i, line in enumerate(text.split("\n")):
@@ -315,7 +346,7 @@ class PushToTalkApp:
             on_start=self.start_recording,
             on_stop=lambda: threading.Thread(target=self.stop_and_transcribe, daemon=True).start(),
         )
-        fd_map = self._open_keyboards({})
+        fd_map = self.keyboards = self._open_keyboards({})
         if not fd_map:
             core.log("No readable input devices. Add your user to the 'input' group.")
         last_scan = time.monotonic()
@@ -350,7 +381,7 @@ class PushToTalkApp:
                         kind = "shift"
                     else:
                         kind = "other"
-                    if kind != "other":
+                    if event.code in MODIFIER_KEYS:
                         (self.mods_down.add if event.value else self.mods_down.discard)(event.code)
                     (hotkey.press if event.value else hotkey.release)(kind)
 
