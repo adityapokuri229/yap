@@ -207,6 +207,7 @@ class WhisperFlowApp:
             print("[yap] a modifier key is still held; not typing", file=sys.stderr, flush=True)
             self.root.after(0, self.pill.flash_error)
             return
+        text = core.plain_punctuation(text)
         # Line breaks are typed as Shift+Enter so chat apps don't send mid-message.
         for i, line in enumerate(text.split("\n")):
             if i:

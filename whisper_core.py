@@ -334,6 +334,16 @@ def needs_cleanup(text: str) -> bool:
     return bool(_FILLER_RE.search(text))
 
 
+# Typographic characters the LLM likes to add. They aren't on the keyboard, so typing them needs the
+# Ctrl+Shift+U Unicode shortcut, which some apps and web forms mishandle (garbling the next letters).
+_PLAIN = str.maketrans({"\u2013": "-", "\u2014": " - ", "\u2012": "-", "\u2212": "-", "\u2018": "'",
+                        "\u2019": "'", "\u201c": '"', "\u201d": '"', "\u2026": "...", "\u00a0": " "})
+
+
+def plain_punctuation(text: str) -> str:
+    return text.translate(_PLAIN).replace("  - ", " - ").replace(" -  ", " - ")
+
+
 def llm_cleanup(text: str, key: str, prompt: str, model: str = "qwen/qwen3.8-27b") -> str:
     """Optional post-processing; returns the original text on any failure."""
     body = json.dumps(
@@ -365,7 +375,7 @@ def llm_cleanup(text: str, key: str, prompt: str, model: str = "qwen/qwen3.8-27b
         log(f"LLM clean-up failed, typing raw transcript: {e}")
         return text
     cleaned = re.sub(r"<think>.*?</think>", "", cleaned, flags=re.S).strip()
-    return cleaned or text
+    return plain_punctuation(cleaned) if cleaned else text
 
 
 def frame_levels(pcm: bytes):

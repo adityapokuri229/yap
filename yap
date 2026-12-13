@@ -275,7 +275,7 @@ class PushToTalkApp:
         if caps:
             self._keys(KEY_CAPSLOCK)  # off while typing, back on afterwards
         try:
-            self._type_lines(text)
+            self._type_lines(core.plain_punctuation(text))
         finally:
             if caps:
                 self._keys(KEY_CAPSLOCK)
