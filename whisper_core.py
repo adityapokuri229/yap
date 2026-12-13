@@ -438,11 +438,35 @@ def filter_text(text: str, pcm: bytes) -> str:
     return text
 
 
+def _is_echo_sentence(sentence: str, prompt_words: set) -> bool:
+    w = _words(sentence)
+    return len(w) >= 3 and sum(x in prompt_words for x in w) / len(w) >= 0.8
+
+
+def strip_prompt_echo(text: str, prompt: str) -> str:
+    """Remove hint sentences Whisper glued onto the start or end of real speech
+    (it does this on the silence before/after you talk)."""
+    if not text or not prompt:
+        return text
+    pw = set(_words(prompt))
+    sentences = re.split(r"(?<=[.!?])\s+", text.strip())
+    while sentences and _is_echo_sentence(sentences[-1], pw):
+        sentences.pop()
+    while sentences and _is_echo_sentence(sentences[0], pw):
+        sentences.pop(0)
+    return " ".join(sentences)
+
+
 def _drop_echo(text: str, cfg: dict) -> str:
-    if text and echoes_prompt(text, cfg.get("whisper_prompt", "").strip()):
+    prompt = cfg.get("whisper_prompt", "").strip()
+    if text and echoes_prompt(text, prompt):
         log("dropped: transcript only repeats whisper_prompt (no real speech)")
         return ""
-    return text
+    stripped = strip_prompt_echo(text, prompt)
+    if stripped != text:
+        log(f"removed whisper_prompt echo: {text[len(stripped):].strip()!r}" if text.startswith(stripped)
+            else "removed whisper_prompt echo at the start")
+    return stripped
 
 
 def transcribe(pcm: bytes, cfg: dict, local_fallback=None) -> str:
