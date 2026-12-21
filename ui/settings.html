@@ -140,6 +140,15 @@ input:focus, textarea:focus { border-color: #4a4e55; }
   </section>
 
   <section>
+    <div class="label"><span class="meta">Also copy to clipboard</span></div>
+    <div class="opts row two" data-group="clip">
+      <button class="chip" data-v="off">Off</button>
+      <button class="chip" data-v="on">On</button>
+    </div>
+    <div class="hint" id="clip-hint"></div>
+  </section>
+
+  <section>
     <div class="label"><span class="meta">What you talk about</span><span class="meta" style="opacity:.6">Optional</span></div>
     <input id="context" placeholder="e.g. Python, Groq and AI agents. Helps with jargon." spellcheck="false">
   </section>
@@ -180,6 +189,8 @@ function pick(group, v) {
   document.querySelectorAll(`[data-group="${group}"] > button`).forEach(b => b.classList.toggle("on", b.dataset.v === v));
   if (group === "style") { $("#custom").classList.toggle("hidden", v !== "custom"); $("#style-hint").textContent = STYLE_HINT[v]; }
   if (group === "clean") $("#clean-hint").textContent = CLEAN_HINT[v];
+  if (group === "clip") $("#clip-hint").textContent = v === "on"
+    ? "Typed and copied, so you can paste it again with Ctrl+V." : "Only typed. Your clipboard is left alone.";
   if (group === "mode") { const off = v === "offline"; $("#mode-hint").textContent = MODE_HINT[v];
     $("#key-sec").style.opacity = off ? .4 : 1; $("#key").disabled = off;
     $("#clean-sec").style.opacity = off ? .4 : 1; }
@@ -201,7 +212,7 @@ $("#save").onclick = async () => {
   if (state.mode !== "offline" && !key) { status("Paste your Groq key first.", "err"); $("#key").focus(); return; }
   $("#save").textContent = "Saving…";
   await call("save", { key, mode: state.mode, style: state.style, custom: $("#custom").value.trim(),
-                       clean: state.clean, context: $("#context").value.trim() });
+                       clean: state.clean, clip: state.clip, context: $("#context").value.trim() });
   $("#save").textContent = "Saved ✓";
   setTimeout(() => call("close"), 450);
 };
@@ -213,7 +224,7 @@ async function init() {
   $("#key").value = s.key; $("#context").value = s.context; $("#custom").value = s.custom;
   $("#version").textContent = "v" + s.version;
   if (s.offline_option) $("#engine-sec").classList.remove("hidden");
-  pick("mode", s.mode); pick("style", s.style); pick("clean", s.clean); 
+  pick("mode", s.mode); pick("style", s.style); pick("clean", s.clean); pick("clip", s.clip); 
   if (!s.key && s.mode !== "offline") $("#key").focus();
   document.body.classList.add("ready");  // fade the filled-in form in
   call("ready");

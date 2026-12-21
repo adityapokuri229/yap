@@ -201,8 +201,15 @@ class WhisperFlowApp:
             time.sleep(0.02)
         return not self.held & self.MODIFIERS
 
+    def _copy(self, text: str):
+        self.root.clipboard_clear()
+        self.root.clipboard_append(text)
+        self.root.update()  # hand the text to the OS clipboard now
+
     def type_text(self, text: str):
-        """Type the text as keystrokes into whatever is focused (no clipboard)."""
+        """Type the text as keystrokes into whatever is focused (and copy it, if that's on)."""
+        if CFG.get("copy_to_clipboard"):
+            self.root.after(0, self._copy, core.plain_punctuation(text))
         if not self._wait_for_modifiers_up():
             print("[yap] a modifier key is still held; not typing", file=sys.stderr, flush=True)
             self.root.after(0, self.pill.flash_error)

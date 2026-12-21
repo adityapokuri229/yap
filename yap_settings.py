@@ -58,6 +58,7 @@ class Api:
             "custom": prompt if style == "custom" else "",
             "clean": clean,
             "context": c.get("llm_context", ""),
+            "clip": "on" if c.get("copy_to_clipboard") else "off",
             "offline_option": self.offline_option,
             "version": core.__version__,
         }
@@ -75,6 +76,7 @@ class Api:
             use_llm=use_llm,
             intent_correction=intent,
             llm_context=d.get("context", ""),
+            copy_to_clipboard=d.get("clip") == "on",
         )
         core.save_config(self.cfg)
         self.saved = True

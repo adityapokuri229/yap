@@ -258,6 +258,8 @@ class PushToTalkApp:
 
     def type_text(self, text: str):
         """Type the text as keystrokes into whatever is focused (no clipboard)."""
+        if CFG.get("copy_to_clipboard"):
+            self.copy_to_clipboard(core.plain_punctuation(text))
         if not shutil.which("ydotool"):
             core.log("ydotool not found; cannot type")
             return
@@ -279,6 +281,27 @@ class PushToTalkApp:
         finally:
             if caps:
                 self._keys(KEY_CAPSLOCK)
+
+    def copy_to_clipboard(self, text: str):
+        """Also put the text on the clipboard (the 'Also copy to clipboard' setting)."""
+        if os.environ.get("WAYLAND_DISPLAY") and shutil.which("wl-copy"):
+            try:
+                subprocess.run(["wl-copy", "--", text], timeout=3, check=True,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                core.log("copied to clipboard")
+                return
+            except (OSError, subprocess.SubprocessError) as e:
+                core.log(f"wl-copy failed ({e}); using GTK clipboard")
+
+        def gtk_copy():
+            from gi.repository import Gdk
+
+            clip = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+            clip.set_text(text, -1)
+            clip.store()
+            core.log("copied to clipboard")
+
+        GLib.idle_add(gtk_copy)
 
     def _caps_lock_on(self) -> bool:
         for dev in list(self.keyboards.values()):

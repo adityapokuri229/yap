@@ -43,11 +43,11 @@ if have_deps; then
 else
 say "Installing system packages (sudo)"
 if command -v dnf >/dev/null; then
-    sudo dnf install -y python3-gobject gtk3 webkit2gtk4.1 python3-numpy python3-evdev ydotool pulseaudio-utils
+    sudo dnf install -y python3-gobject gtk3 webkit2gtk4.1 python3-numpy python3-evdev ydotool pulseaudio-utils wl-clipboard
 elif command -v apt-get >/dev/null; then
-    sudo apt-get install -y python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1 python3-numpy python3-evdev ydotool pulseaudio-utils
+    sudo apt-get install -y python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1 python3-numpy python3-evdev ydotool pulseaudio-utils wl-clipboard
 elif command -v pacman >/dev/null; then
-    sudo pacman -S --needed --noconfirm python-gobject gtk3 webkit2gtk-4.1 python-numpy python-evdev ydotool libpulse
+    sudo pacman -S --needed --noconfirm python-gobject gtk3 webkit2gtk-4.1 python-numpy python-evdev ydotool libpulse wl-clipboard
 else
     echo "Unknown distro: install PyGObject (GTK 3), WebKitGTK, numpy, evdev, ydotool and parecord yourself." >&2
 fi

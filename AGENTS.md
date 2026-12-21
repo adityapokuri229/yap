@@ -7,7 +7,7 @@ and use the answers to pick the steps below. Never guess an answer the user can 
 ## How the app works (read first)
 
 - Hold `Ctrl + Shift` (for 150 ms, with no other key) → records the mic → release → transcribes → **types the text
-  as keystrokes into the focused field**. The clipboard is never used. If nothing is focused, nothing is typed.
+  as keystrokes into the focused field**. The clipboard is untouched unless `copy_to_clipboard` is on. If nothing is focused, nothing is typed.
 - Engine order (Linux `yap`):
   1. **Groq `whisper-large-v3-turbo`** (cloud, primary; fast, multilingual, handles Hinglish/mixed speech).
   2. **Local whisper.cpp model** (default `ggml-small.en.bin`), used **only when Groq can't be reached** (no internet).
@@ -119,6 +119,7 @@ All keys:
 | `llm_context` | `""` | What the user talks about; helps `intent_correction` pick the right word. |
 | `llm_prompt` | `""` | Advanced: a custom prompt that replaces both built-in prompts and runs every dictation. |
 | `llm_model` | `qwen/qwen3.8-27b` | Groq chat model for clean-up. If Groq retires it, pick another from `GET /openai/v1/models`. |
+| `copy_to_clipboard` | `false` | Also put each dictation on the clipboard (it is still typed). |
 | `hotkey_hold_ms` | `150` | How long Ctrl+Shift must be held before recording. |
 | `x`, `y`, `width`, `height`, `bar_count` | `36, 48, 88, 26, 8` | Pill position/size. |
 

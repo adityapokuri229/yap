@@ -5,7 +5,7 @@
 **Hold `Ctrl+Shift`, talk, let go. Clean text appears wherever your cursor is.**
 
 Free, open-source, Wispr Flow-style dictation for Linux, Windows and macOS.<br>
-No subscription, no account, no Electron, no clipboard. About 1,800 lines of Python and HTML.
+No subscription, no account, no Electron. About 1,800 lines of Python and HTML.
 
 <img src="assets/demo.svg" alt="yap demo: a rambling spoken sentence turns into a clean numbered list" width="760">
 
@@ -21,7 +21,7 @@ No subscription, no account, no Electron, no clipboard. About 1,800 lines of Pyt
 - **Fast.** Groq's `whisper-large-v3-turbo` plus a quick clean-up: text lands in about a second.
 - **Tiny.** No Electron, no background browser. The Linux app idles at about 50 MB of RAM and ~0% CPU.
 - **Works where others don't.** Real keystrokes, so it works in any app, including GNOME on Wayland. Your clipboard
-  is never touched.
+  is left alone, unless you want a copy there too.
 - **Talks like you.** Slang and mixed languages (Gen Z, Hinglish in Roman script) stay as you said them.
 - **Offline fallback (Linux).** No internet? A local whisper.cpp model takes over automatically. Or go fully offline.
 - **Free.** Groq's free tier covers normal daily use. No credit card.
@@ -85,6 +85,7 @@ Changes apply on your next dictation.
 |---|---|
 | **How you talk** | A short example of your style, so Whisper keeps your slang and language mix. |
 | **Clean-up** | Smart (default): corrections, lists, formatting. Light: only removes um/uh. Off. |
+| **Also copy to clipboard** | Off (default): only typed. On: typed and copied, so you can paste it again. |
 | **What you talk about** | Helps fix misheard names and jargon ("Grok" → "Groq"). |
 | **Engine** (Linux) | Groq with local fallback, or fully offline. |
 

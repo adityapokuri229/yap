@@ -49,6 +49,7 @@ BASE_CONFIG = {
     "hotkey_hold_ms": 150,
     "force_local": False,
     "whisper_prompt": "",
+    "copy_to_clipboard": False,
 }
 
 # Tested whisper_prompt for casual Gen Z / Hinglish speech (see AGENTS.md, step 4).
