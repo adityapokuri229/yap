@@ -27,7 +27,7 @@ class _LazyNumpy:
 
 np = _LazyNumpy()
 
-__version__ = "0.2.5"
+__version__ = "0.2.6"
 
 CONFIG_PATH = os.path.expanduser("~/.config/yap/config.json")
 OLD_CONFIG_PATH = os.path.expanduser("~/.config/whisper-ptt/config.json")  # before the rename
