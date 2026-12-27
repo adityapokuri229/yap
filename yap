@@ -284,15 +284,7 @@ class PushToTalkApp:
 
     def copy_to_clipboard(self, text: str):
         """Also put the text on the clipboard (the 'Also copy to clipboard' setting)."""
-        if os.environ.get("WAYLAND_DISPLAY") and shutil.which("wl-copy"):
-            try:
-                subprocess.run(["wl-copy", "--", text], timeout=3, check=True,
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                core.log("copied to clipboard")
-                return
-            except (OSError, subprocess.SubprocessError) as e:
-                core.log(f"wl-copy failed ({e}); using GTK clipboard")
-
+        # Not wl-copy: on GNOME it takes keyboard focus for ~0.1 s, so the first letters typed get lost.
         def gtk_copy():
             from gi.repository import Gdk
 
