@@ -27,7 +27,7 @@ class _LazyNumpy:
 
 np = _LazyNumpy()
 
-__version__ = "0.3.1"
+__version__ = "0.3.2"
 
 CONFIG_PATH = os.path.expanduser("~/.config/yap/config.json")
 HISTORY_PATH = os.path.expanduser("~/.config/yap/history.jsonl")
@@ -557,10 +557,10 @@ _REWRITE_RE = re.compile(
 
 
 def needs_rewrite(text: str, cfg: dict) -> bool:
-    """Skip Smart clean-up (and its delay) for a short plain sentence. With a topic or a dictionary it
+    """Skip Smart clean-up (and its delay) for a short plain sentence. With a topic it
     always runs, because fixing misheard words needs the whole context."""
     return (needs_cleanup(text) or bool(_REWRITE_RE.search(text)) or text.count(",") > 1 or len(text.split()) > 20
-            or bool(cfg.get("llm_context", "").strip() or dictionary_words(cfg)))
+            or bool(cfg.get("llm_context", "").strip()))
 
 
 # Typographic characters the LLM likes to add. They aren't on the keyboard, so typing them needs the
@@ -719,12 +719,12 @@ def _turn_up(pcm: bytes, x, peak: float) -> bytes:
     return np.clip(x * min(8.0, 10000 / peak), -32768, 32767).astype(np.int16).tobytes()
 
 
-def dictionary_words(cfg: dict) -> list:
-    return [w for w in (str(d.get("word", "")).strip() for d in cfg.get("dictionary") or []) if w]
-
-
 def apply_dictionary(text: str, cfg: dict) -> str:
-    """Spell the user's own words their way ("grok" -> "Groq")."""
+    """Spell the user's own words their way ("grok" -> "Groq").
+
+    Part of Tidy up. The voice models are never told the names: given as a hint, they write them in silence and in
+    place of other words.
+    """
     pairs = []
     for d in cfg.get("dictionary") or []:
         word = str(d.get("word", "")).strip()
@@ -736,10 +736,22 @@ def apply_dictionary(text: str, cfg: dict) -> str:
     return text
 
 
+def names_nearby(text: str, cfg: dict) -> list:
+    """The names that something in the text sounds like. Only these may be offered to the clean-up model."""
+    said = re.findall(r"\w+", text.lower())
+    said += [a + b for a, b in zip(said, said[1:])]  # "open claw" for "OpenClaw"
+    found = []
+    for d in cfg.get("dictionary") or []:
+        name = str(d.get("word", "")).strip()
+        plain = re.sub(r"\W", "", name.lower())
+        if len(plain) > 2 and any(difflib.SequenceMatcher(None, plain, s).ratio() >= 0.75 for s in said):
+            found.append(name)
+    return found[:10]
+
+
 def full_prompt(cfg: dict) -> str:
-    """Whisper hint: the user's style example plus their dictionary words."""
-    words = ", ".join(dictionary_words(cfg)[:40])
-    return " ".join(x for x in (cfg.get("whisper_prompt", "").strip(), words and words + ".") if x)
+    """Whisper hint: the user's style example."""
+    return cfg.get("whisper_prompt", "").strip()
 
 
 def clean_whisper(text: str, pcm: bytes, prompt: str) -> str:
@@ -783,14 +795,16 @@ def transcribe(pcm: bytes, cfg: dict, backup=None, offline=False, upload=None) -
         text = clean_whisper(text, pcm, prompt)
         if text and cfg.get("use_llm"):
             text = tidy(text, key, cfg)
-    return apply_dictionary(text, cfg)
+    return apply_dictionary(text, cfg) if key and cfg.get("use_llm") else text
 
 
 def tidy(text: str, key: str, cfg: dict) -> str:
     """The "Tidy up" switch. Skipped when there is nothing to fix, so it costs no time then."""
-    llm = llm_prompt_for(cfg)
+    text = apply_dictionary(text, cfg)
+    names = [n for n in names_nearby(text, cfg) if n not in text]  # close to one, but not spelled like it
+    llm = llm_prompt_for(cfg, names)
     custom = bool(cfg.get("llm_prompt", "").strip())  # always runs
-    if not (custom or (needs_cleanup(text) if llm is DEFAULT_LLM_PROMPT else needs_rewrite(text, cfg))):
+    if not (custom or names and llm is not DEFAULT_LLM_PROMPT or (needs_cleanup(text) if llm is DEFAULT_LLM_PROMPT else needs_rewrite(text, cfg))):
         return text
     t0 = time.monotonic()
     text = llm_cleanup(text, key, llm, cfg.get("llm_model") or "qwen/qwen3.8-27b")
@@ -842,16 +856,16 @@ def delete_history(t=None):
         os.remove(HISTORY_PATH)
 
 
-def llm_prompt_for(cfg: dict) -> str:
+def llm_prompt_for(cfg: dict, names=()) -> str:
     """Custom llm_prompt > intent correction (opt-in) > default light filler clean-up."""
     custom = cfg.get("llm_prompt", "").strip()
     if custom:
         return custom
     if cfg.get("intent_correction") or cfg.get("fix_mishearings"):  # old name still works
         ctx = cfg.get("llm_context", "").strip()
-        words = ", ".join(dictionary_words(cfg)[:40])
-        if words:
-            ctx = f"{ctx} Names and terms the speaker uses: {words}.".strip()
+        if names:
+            ctx = (f"{ctx} The speaker knows these names: {', '.join(names)}. Use one only in place of a word that was clearly "
+                   "meant as that name, and never add one.").strip()
         return INTENT_PROMPT.replace("{context}", f" Topic context: {ctx}" if ctx else "")
     return DEFAULT_LLM_PROMPT
 

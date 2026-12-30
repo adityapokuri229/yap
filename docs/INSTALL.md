@@ -92,7 +92,7 @@ Open yap and switch on **Work without internet**. It downloads a voice model onc
 - With **Groq** off, the model does all the work and nothing you say leaves your computer. **Work without internet** switches
   itself on and stays on until you switch Groq on again. Your key is kept.
 - It always writes English.
-- **Tidy up** and **Casual speech** need Groq, so text from the offline model is typed as it was heard. **Names** still works.
+- **Tidy up**, with its **Names**, and **Casual speech** need Groq, so text from the offline model is typed as it was heard.
 - It needs about 800 MB of memory while it works, and none otherwise.
 - It runs on 64-bit Intel, AMD and ARM processors.
 
@@ -171,7 +171,7 @@ In this case, allow your terminal instead of yap.
 
 ## Updates
 
-yap updates itself. It looks for a new version shortly after it starts and then every 6 hours, checks the download, makes sure the
+yap updates itself. It looks for a new version shortly after it starts and then every hour, checks the download, makes sure the
 new version starts on your computer, and restarts. It never does this while you are dictating.
 
 - **macOS:** after an update, macOS may ask for Accessibility and Input Monitoring again, because the app isn't signed with a paid
@@ -202,7 +202,7 @@ journalctl --user -u yap -f
 | **You're offline** | Check your connection. On Linux, switch on **Work without internet**. |
 | **Voice model downloading** (Linux) | Groq is off and the model isn't complete yet. Open yap to see how far it is. |
 | Text is recorded but nothing is typed (Linux) | Run `systemctl --user enable --now ydotoold`, and check that ydotool is version 1.0 or newer. |
-| Names are spelled wrong | Add them under **Names**. |
+| Names are spelled wrong | Switch on **Tidy up** and add them under **Names**. |
 | Slang or Hinglish comes out wrong | Switch on **Casual speech**. |
 
 ## Uninstall

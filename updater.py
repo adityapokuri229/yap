@@ -24,7 +24,7 @@ import whisper_core as core
 
 REPO = "adityapokuri229/yap"
 FIRST_CHECK_S = 90
-EVERY_S = 6 * 3600
+EVERY_S = 3600
 RETRY_S = 15 * 60  # GitHub couldn't be reached
 FROZEN = getattr(sys, "frozen", False)
 

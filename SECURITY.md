@@ -4,10 +4,10 @@
 
 | When | What | Where |
 |---|---|---|
-| You dictate, with Groq on (the default) | Your voice, your style hint and your Names | Groq (`api.groq.com`), with your own key |
-| **Tidy up** has something to fix | The text of that dictation and your Names | Groq |
+| You dictate, with Groq on (the default) | Your voice and your style hint | Groq (`api.groq.com`), with your own key |
+| **Tidy up** has something to fix | The text of that dictation, and any of your Names that sound like something in it | Groq |
 | **Groq** is switched off, or there is no key (Linux) | Nothing you say | Nowhere: the voice model on your computer does the work |
-| Every 6 hours | A question for the latest version | GitHub |
+| Every hour | A question for the latest version | GitHub |
 | You switch on **Work without internet** | A one-time download of the voice model | GitHub, PyPI and Hugging Face |
 
 - There is no yap server, no account, no telemetry and no analytics. What Groq does with your data is in Groq's privacy policy.

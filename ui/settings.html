@@ -104,7 +104,7 @@ input::placeholder { color: #6d7179; } input:focus { border-color: #565a63; outl
 </main>
 
 <main data-page="names" class="hidden">
-  <p class="lead">Names and words yap should spell your way.</p>
+  <p class="lead">Names and words Tidy up should spell your way.</p>
   <form class="fields" id="add"><input id="word" placeholder="Name or word"><input id="heard" placeholder="Often heard as"><button class="solid">Add</button></form>
   <div id="names"></div>
 </main>
@@ -139,7 +139,7 @@ async function go(name) {
 async function refresh() {
   state = await api("state");
   all("[data-set]").forEach(b => b.setAttribute("aria-checked", !!state[b.dataset.set]));
-  $("#names-value").textContent = state.words.length || "None yet";
+  $("#names-value").textContent = !state.tidy ? "Needs Tidy up" : state.words.length || "None yet";
   $("#groq-value").textContent = state.groq ? "Connected" : "Not connected";
   $("#remove-key").classList.toggle("hidden", !state.has_key);
   $("#version").textContent = "yap " + state.version;

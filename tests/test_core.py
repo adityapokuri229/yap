@@ -196,6 +196,26 @@ def test_dictionary():
     assert core.apply_dictionary("Grok, Yap and grocker", cfg) == "Groq, yap and grocker"
 
 
+def test_no_model_is_told_the_names():
+    cfg = {"dictionary": [{"word": "Zorblax", "sounds": "sore blacks"}], "use_llm": True, "intent_correction": True,
+           "whisper_prompt": "Nah bro."}
+    assert core.full_prompt(cfg) == "Nah bro."
+    for text in ("", "Thank you.", "Can you send me the file?", "Black shoes and more."):
+        assert core.names_nearby(text, cfg) == [], text
+    assert core.names_nearby("Ask Zorblacks about it.", cfg) == ["Zorblax"]
+    asked, real = [], core.llm_cleanup
+    core.llm_cleanup = lambda text, _key, prompt, _model: asked.append(prompt) or text
+    core.tidy("Can you send me the file?", "k", cfg)
+    assert not asked, "nothing to fix: no request"
+    core.tidy("Um, can you send me the the file?", "k", cfg)
+    core.tidy("Ask Zorblacks about it.", "k", cfg)
+    core.llm_cleanup = real
+    assert ["Zorblax" in p for p in asked] == [False, True]
+    assert not core.needs_rewrite("Can you send me the file?", cfg)
+    assert core.apply_dictionary("", cfg) == "" and core.apply_dictionary("Hi there.", cfg) == "Hi there."
+    assert core.apply_dictionary("Ask sore blacks.", cfg) == "Ask Zorblax."
+
+
 def test_cleanup_only_when_useful():
     for text in ("Meet at 7pm, sorry, 8pm.", "I need to buy bananas, apples.", "Um, so I was thinking"):
         assert core.needs_rewrite(text, {}), text

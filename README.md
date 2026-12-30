@@ -108,7 +108,7 @@ needs Groq. Windows and macOS need Groq too.
 
 **Can I switch tabs while I talk?** On GNOME, yes: switch on **Return to where you started**, and the text goes back to that field.
 
-**Can it learn names?** Yes. Add them under **Names**, with what yap often hears instead.
+**Can it learn names?** Yes. Add them under **Names**, with what yap often hears instead. Tidy up then spells them your way.
 
 </details>
 

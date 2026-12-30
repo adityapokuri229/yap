@@ -32,7 +32,7 @@ If you are here to change the code instead, read [CONTRIBUTING.md](CONTRIBUTING.
 - Config: `~/.config/yap/config.json` (Windows: `%USERPROFILE%\.config\yap\config.json`). It is created with defaults on the
   first run. A running yap notices changes by itself. Only the size and position of the pill and `hotkey_hold_ms` need a restart.
 - When something fails, the pill says why. On Linux every step is logged, but never the text: `journalctl --user -u yap -f`.
-- yap updates itself: it checks every 6 hours. Copies made with git don't: use `git pull && ./update.sh`.
+- yap updates itself: it checks every hour. Copies made with git don't: use `git pull && ./update.sh`.
 
 ## Step 1: Ask the user
 
@@ -57,7 +57,7 @@ Ask these in order. Defaults are in **bold**; recommend them if the user is unsu
    ("7, sorry, 8" becomes 8) and makes lists. It adds about 0.15 to 0.3 s, and only when there is something to fix.
    Then ask **"Are there names or terms that must be spelled right?"** and put them in `dictionary` (the **Names** page).
    Optional: a sentence about what they usually talk about in `llm_context`. It helps with misheard words. With
-   names or a topic, clean-up runs on every dictation.
+   a topic, clean-up runs on every dictation.
 6. GNOME only: **"Should the text go back to where you started talking, even if you switch tabs?"** (**No.**)
 7. **Start automatically at login?** (**Yes.** On Linux the installer does it. For Windows and macOS see step 2.)
 
@@ -163,7 +163,8 @@ Rules:
 - On near-silent clips Whisper repeats the hint back. The app drops any transcript that just copies the hint, so
   if the user really says one of the hint's phrases word for word, it is dropped too.
 - Leave it empty (`""`) for plain English. The hint adds about 20 ms.
-- The words from **Names** are added to the hint by themselves.
+- **Names** are never part of the hint: models then write them in silence. They belong to **Tidy up**, and only when
+  something similar was said.
 
 Tell the user: rare slang said **alone** in a clip of 1 to 2 seconds can still come out wrong. Inside a full sentence it is much more
 reliable, and clean-up can often fix it from the context.
@@ -188,7 +189,7 @@ stays. It only runs when the text contains a filler or a repeat, and takes about
 ### Full (default, `"intent_correction": true`)
 
 Returns what the speaker meant, in about 0.15 to 0.3 s. Short plain sentences skip it (`needs_rewrite` in `whisper_core.py`). With an
-`llm_context` or a `dictionary` it always runs, because misheard words need the context. The prompt is `INTENT_PROMPT` in
+`llm_context` it always runs, because misheard words need the context. The prompt is `INTENT_PROMPT` in
 `whisper_core.py`.
 
 | Feature | Whisper output | Typed |

@@ -156,7 +156,7 @@ class App:
         if d.recording and self._has_offline_model():
             core.log("working without internet")
             yap_local.ENGINE.warm()
-            phrases = yap_local.Phrases(core.dictionary_words(CFG))
+            phrases = yap_local.Phrases()
             d.mic.attach(phrases.feed)
             d.phrases = phrases
 
@@ -165,7 +165,7 @@ class App:
         if d.phrases:
             return d.phrases.finish
         if self._has_offline_model():
-            return lambda: yap_local.ENGINE.run(pcm, core.dictionary_words(CFG))
+            return lambda: yap_local.ENGINE.run(pcm)
         if self._has_whisper_cpp():
             return lambda: self._whisper_cpp(pcm)
         return None

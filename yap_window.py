@@ -339,7 +339,7 @@ class YapWindow(Gtk.Window):
         keys = core.HOTKEYS[s["hotkey"]]
         self.try_it.placeholder.set_text(f"Hold {' + '.join(KEY_NAMES[k] for k in keys)} and talk")
         self.values["shortcut"].set_text(" + ".join(KEY_NAMES[k] for k in keys))
-        self.values["names"].set_text(str(len(s["words"])) if s["words"] else "None yet")
+        self.values["names"].set_text("Needs Tidy up" if not (s["groq"] and s["tidy"]) else str(len(s["words"])) if s["words"] else "None yet")
         self.values["groq"].set_text("Connected" if s["groq"] else "Off" if s["has_key"] else "Not connected")
         for name, tick in self.ticks.items():
             tick.set_opacity(name == s["hotkey"])
@@ -553,7 +553,7 @@ class YapWindow(Gtk.Window):
             field.connect("activate", lambda _w: self._add_name())
         add = button("Add", "solid", on_click=self._add_name)
         GLib.idle_add(lambda: self._draw_names() and False)
-        return box(label("Names and words yap should spell your way.", "lead", wrap=True),
+        return box(label("Names and words Tidy up should spell your way.", "lead", wrap=True),
                    box(with_hint(self.word, "Name or word"), with_hint(self.heard, "Often heard as"), add,
                        vertical=False, spacing=8), self.names,
                    spacing=16, classes=("page",))

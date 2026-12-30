@@ -137,7 +137,7 @@ class WaveformPill:
         c, s, mid_y = self.canvas, self.scale, self.h / 2
         c.delete("all")
         c.create_oval(9 * s, mid_y - 3.5 * s, 16 * s, mid_y + 3.5 * s, outline="",
-                      fill="#ef4444" if self.text else "#22c55e")
+                      fill="#ef4444" if self.text else "#f4f4f5")
         if self.text:
             c.create_text(24 * s, mid_y, text=self.text, anchor="w", fill=self.INK, font=self.font)
             return

@@ -24,8 +24,8 @@ flowchart TD
 
     turbo --> tidy["Tidy up with Qwen 3.8 27B<br>only if there is something to fix"]
     large --> tidy
-    local --> names["Your own spellings (Names)"]
-    tidy --> names
+    local --> text
+    tidy --> names["Your own spellings (Names)"]
     names --> text["Text is typed where your cursor is"]
 ```
 
@@ -143,7 +143,7 @@ More in [SECURITY.md](../SECURITY.md).
 
 ## Updates
 
-`updater.py` asks GitHub for the latest release 90 seconds after yap starts, and then every 6 hours. It goes by the clock, so a
+`updater.py` asks GitHub for the latest release 90 seconds after yap starts, and then every hour. It goes by the clock, so a
 laptop that was asleep checks soon after it wakes up. If GitHub cannot be reached, it tries again after 15 minutes.
 
 A new version is used only if:

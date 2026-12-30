@@ -2,6 +2,14 @@
 
 yap updates itself, so you don't have to do anything to get a new version. The newest version is at the top.
 
+## 0.3.2 (2026-12-31)
+
+- **Names** no longer show up when you didn't say them. They were sent to the voice model as a hint, and it wrote them even
+  in silence. Now they belong to **Tidy up**, and only count when you said something close to them. Without Tidy up, yap types exactly
+  what it heard.
+- New versions arrive faster: yap looks for one every hour instead of every 6 hours.
+- The green dot in the logo, and in the recording pill on Windows and macOS, is now white.
+
 ## 0.3.1 (2026-12-31)
 
 - Linux: going from page to page in yap's window is smooth. History no longer freezes while it opens.
