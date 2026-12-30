@@ -2,7 +2,7 @@
 
 yap updates itself, so you don't have to do anything to get a new version. The newest version is at the top.
 
-## 0.3.0
+## 0.3.0 (2026-12-31)
 
 **New**
 
