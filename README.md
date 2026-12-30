@@ -10,8 +10,7 @@
 </p>
 
 <p align="center">
-  Talk instead of typing, in any app. Bring a <a href="https://console.groq.com/keys">free Groq key</a>, no credit card needed.<br>
-  yap keeps itself up to date on every system.
+  Talk instead of typing, in any app. Needs a <a href="https://console.groq.com/keys">free Groq key</a>, no credit card. Updates itself.
 </p>
 
 <p align="center">
