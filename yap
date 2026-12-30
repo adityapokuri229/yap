@@ -1,20 +1,32 @@
 #!/usr/bin/env python3
-"""yap for Linux: hold Ctrl+Shift, talk, let go; the text lands where you started talking.
+"""yap for Linux: hold Ctrl+Shift, talk, let go; the text appears where your cursor is.
 
     yap            run in the background (normally started by systemd)
-    yap --setup    open the window: history, dictionary, settings
+    yap --setup    open the window
 
-The parts: yap_audio (microphone), whisper_core (Groq, clean-up, config), yap_local (on-device model),
-yap_insert (putting text into the right field), yap_shell + extension/ (GNOME), yap_pill (the pill).
+The parts: yap_audio (microphone), whisper_core (Groq, clean-up, config), yap_local (offline model),
+yap_insert (typing, or returning text to where you started), yap_shell + extension/ (GNOME), yap_pill (the pill),
+yap_window (the window).
 """
 
 import os
 import sys
 
+APP = "io.github.adityapokuri229.yap"  # also in yap_shell.py and extension/
+OBJECT = "/io/github/adityapokuri229/yap"
+
 if "--setup" in sys.argv[1:]:
-    # Fast path for the app menu: become the window before loading GTK, evdev or numpy.
-    _settings = os.path.join(os.path.dirname(os.path.realpath(__file__)), "yap_settings.py")
-    os.execv(sys.executable, [sys.executable, _settings, "--native"])
+    # Ask the running yap to show its window: nothing to load, so it's there at once.
+    token = os.environ.get("XDG_ACTIVATION_TOKEN") or os.environ.get("DESKTOP_STARTUP_ID") or ""
+    token = "".join(c for c in token if c.isalnum() or c in "-_./:+=")
+    ask = ["gdbus", "call", "--session", "--timeout", "4", "--dest", APP, "--object-path", OBJECT,
+           "--method", "org.freedesktop.Application.Activate", "{'desktop-startup-id': <'%s'>}" % token]
+    if os.spawnvp(os.P_WAIT, ask[0], ask) == 0:
+        sys.exit()
+    # It isn't running: start it, and show the window from here.
+    os.spawnvp(os.P_WAIT, "systemctl", ["systemctl", "--user", "start", "--no-block", "yap"])
+    script = os.path.join(os.path.dirname(os.path.realpath(__file__)), "yap_window.py")
+    os.execv(sys.executable, [sys.executable, script])
 
 import select
 import shutil
@@ -24,6 +36,7 @@ import tempfile
 import threading
 import time
 
+os.environ["GDK_BACKEND"] = "x11,wayland"  # the pill needs X11 to stay on top; the window opens on Wayland
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import whisper_core as core  # noqa: E402
 
@@ -33,7 +46,7 @@ import gi  # noqa: E402
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
-from gi.repository import Gdk, GLib, Gtk  # noqa: E402
+from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
 
 import yap_audio  # noqa: E402
 import yap_insert  # noqa: E402
@@ -54,7 +67,8 @@ class Dictation:
     def __init__(self, mic, previous):
         self.mic, self.previous = mic, previous
         self.origin = None
-        self.live = None
+        self.upload = None  # sends the voice to Groq while the user talks
+        self.phrases = None  # the offline model at work, when Groq can't be reached
         self.recording = True
         self.waiting = not mic.frames  # no sound from the mic yet
         self.cancelled = False
@@ -70,6 +84,8 @@ class App:
         self.may_open_early = False
         self.current = None  # the newest dictation
         self.held = None  # (origin, text) waiting for a click
+        self.window = None
+        self.network = Gio.NetworkMonitor.get_default()
         self.shell = yap_shell.Shell(self.pill_clicked)
         self.pill = Pill(self.shell, CFG, self.pill_clicked)
         self.inserter = yap_insert.Inserter(self.shell, self.mods_down, self._caps_lock_on)
@@ -116,25 +132,46 @@ class App:
         self.held = None
         self.pill.show("rec")
         core.log("recording")
-        if not CFG.get("force_local"):
-            core.warm_connections(CFG)
-        if CFG.get("local_voice") and yap_local.installed():
-            yap_local.ENGINE.warm()
-            d.live = yap_local.Live(core.dictionary_words(CFG),
-                                    lambda text: d is self.current and d.recording and self.pill.words(text))
+        if core.groq_key(CFG) and self.network.get_network_available():
+            core.warm_connections(CFG, on_offline=lambda: self._go_offline(d))
+            d.upload = core.Upload(CFG)
+            d.mic.attach(d.upload.feed)
+        else:
+            self._go_offline(d)
         if not d.mic.frames:  # Bluetooth headsets need a second: say so, or the first words are lost
             GLib.timeout_add(400, lambda: d is self.current and d.recording and not d.mic.frames
                              and self.pill.show("work", "Starting microphone…") or False)
         d.mic.attach(lambda frame, level: self._on_frame(d, frame, level))
         d.origin = self.inserter.origin()
 
+    @staticmethod
+    def _has_offline_model() -> bool:
+        return bool(CFG.get("local_voice")) and yap_local.installed()
+
+    def _go_offline(self, d):
+        """Groq can't be reached: let the offline model start on what has been said so far."""
+        if d.recording and self._has_offline_model():
+            core.log("working without internet")
+            yap_local.ENGINE.warm()
+            phrases = yap_local.Phrases(core.dictionary_words(CFG))
+            d.mic.attach(phrases.feed)
+            d.phrases = phrases
+
+    def _backup(self, d, pcm):
+        """What transcribes when Groq can't, or None."""
+        if d.phrases:
+            return d.phrases.finish
+        if self._has_offline_model():
+            return lambda: yap_local.ENGINE.run(pcm, core.dictionary_words(CFG))
+        if self._has_whisper_cpp():
+            return lambda: self._whisper_cpp(pcm)
+        return None
+
     def _on_frame(self, d, frame, level):
         if d.waiting:
             d.waiting = False
             if d is self.current and d.recording:
                 self.pill.show("rec")
-        if d.live:
-            d.live.feed(frame, level)
         if d is self.current and d.recording and len(d.mic.levels) % 2:
             quietest = min(d.mic.levels[-2:])  # a one-frame click never shows as a spike
             self.pill.level(min(1.0, quietest / 1500))
@@ -158,15 +195,14 @@ class App:
     def _finish(self, d):
         try:
             if d.cancelled:
-                if d.live:
-                    d.live.cancel()
                 d.mic.close()
+                if d.phrases:
+                    d.phrases.cancel()
                 core.log("cancelled")
                 return
             t0 = time.monotonic()
             pcm = d.mic.finish()
-            text = core.transcribe(pcm, CFG, self._whisper_cpp if self._has_whisper_cpp() else None,
-                                   d.live.finish if d.live else None)
+            text = core.transcribe(pcm, CFG, self._backup(d, pcm), offline=bool(d.phrases), upload=d.upload)
             if not text:
                 long_enough = len(pcm) > core.BYTES_PER_SEC * 0.6
                 self._show_if_newest(d, "note", "Didn't catch that" if long_enough else "", 1.3)
@@ -182,6 +218,8 @@ class App:
             core.log(f"failed: {e!r}")
             self._show_if_newest(d, "error", "Something went wrong", 3)
         finally:
+            if d.upload:
+                d.upload.cancel()
             d.previous = None
             d.finished.set()
             self._check_mic()
@@ -199,8 +237,8 @@ class App:
             return "You're offline"
         if "HTTP 401" in s:
             return "Groq didn't accept your key"
-        if "HTTP 429" in s:
-            return "Groq's free limit reached, wait a minute"
+        if isinstance(e, core.LimitError):
+            return "Groq's free limit reached, " + ("wait a minute" if e.wait <= 90 else "try again later")
         return s if len(s) < 60 else "Couldn't transcribe that"
 
     def _deliver(self, d, text):
@@ -257,18 +295,19 @@ class App:
         return bool(shutil.which("whisper-cli")) and os.path.exists(os.path.expanduser(CFG["model_path"]))
 
     @staticmethod
-    def _whisper_cpp(wav: bytes) -> str:
+    def _whisper_cpp(pcm: bytes) -> str:
+        prompt = core.full_prompt(CFG)
         with tempfile.NamedTemporaryFile(suffix=".wav") as tmp:
-            tmp.write(wav)
+            tmp.write(core.to_wav(core.boost_quiet(pcm) + bytes(core.BYTES_PER_SEC // 2)))
             tmp.flush()
             cmd = ["whisper-cli", "-m", os.path.expanduser(CFG["model_path"]), "-f", tmp.name,
                    "-t", str(CFG["threads"]), "-nt", "-np"]
-            if core.full_prompt(CFG):
-                cmd += ["--prompt", core.full_prompt(CFG)]
+            if prompt:
+                cmd += ["--prompt", prompt]
             res = subprocess.run(cmd, capture_output=True)
         if res.returncode != 0:
             raise core.TranscriptionError(res.stderr.decode("utf-8", "replace")[-200:])
-        return " ".join(res.stdout.decode("utf-8", "replace").split())
+        return core.clean_whisper(" ".join(res.stdout.decode("utf-8", "replace").split()), pcm, prompt)
 
     # ------------------------------------------------------------ keyboard
 
@@ -357,12 +396,47 @@ class App:
             os._exit(1)
 
 
-def open_window(wait=True):
-    script = os.path.join(os.path.dirname(os.path.realpath(__file__)), "yap_settings.py")
-    try:
-        (subprocess.run if wait else subprocess.Popen)([sys.executable, script, "--native"])
-    except OSError as e:
-        core.log(f"yap window failed: {e}")
+    # ------------------------------------------------------------ the window
+
+    def open_window(self, token=""):
+        """GTK thread. Opens here rather than in a new process, so it appears right away."""
+        if self.window is None:
+            import yap_window
+
+            self.window = yap_window.YapWindow(self._window_display(), self._reload)
+            self.window.connect("destroy", lambda _w: setattr(self, "window", None))
+        self.window.open(token)
+        return False
+
+    def prepare_window(self):
+        """A little after login, while nothing is going on."""
+        if self.busy:
+            return True  # try again later
+        if self.window is None:
+            import yap_window
+
+            yap_window.prepare(self._window_display())
+        return False
+
+    @staticmethod
+    def _window_display():
+        """A Wayland connection next to the pill's X11 one: a sharp window, and GNOME gives it the focus."""
+        displays = Gdk.DisplayManager.get().list_displays()
+        name = os.environ.get("WAYLAND_DISPLAY")
+        wayland = next((d for d in displays if d.get_name() == name), None)
+        return wayland or (Gdk.Display.open(name) if name else None) or Gdk.Display.get_default()
+
+    def serve_window(self, bus):
+        """Answer `yap --setup` and the app menu."""
+        iface = Gio.DBusNodeInfo.new_for_xml(
+            '<node><interface name="org.freedesktop.Application"><method name="Activate">'
+            '<arg type="a{sv}" direction="in"/></method></interface></node>').interfaces[0]
+
+        def called(_bus, _sender, _path, _iface, _method, args, invocation):
+            invocation.return_value(None)
+            self.open_window(args.unpack()[0].get("desktop-startup-id", ""))
+
+        bus.register_object(OBJECT, iface, called, None, None)
 
 
 def main():
@@ -370,16 +444,18 @@ def main():
         print(f"yap {core.__version__}")
         return
     if not core.single_instance():
-        open_window()  # yap already runs: launching it again shows the window
-        return
+        os.execv(sys.executable, [sys.executable, os.path.realpath(__file__), "--setup"])  # already running
     if CFG.get("return_to_field"):
         yap_shell.copy_files()  # after an update
     app = App()
+    app.serve_window(app.shell.bus)
     threading.Thread(target=app.watch_keys_forever, daemon=True).start()
     import updater
 
     if core.needs_setup(CFG):
-        open_window(wait=False)  # settings are picked up as soon as they are saved
+        GLib.idle_add(app.open_window)
+    else:
+        GLib.timeout_add_seconds(15, app.prepare_window)
     updater.start(CFG, is_busy=lambda: app.busy)
     signal.signal(signal.SIGTERM, lambda *_: os._exit(0))  # a clean exit at logout and on restart
     Gtk.main()

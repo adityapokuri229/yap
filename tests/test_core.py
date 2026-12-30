@@ -1,6 +1,8 @@
 """Checks for the parts that need no microphone, desktop or network: python tests/test_core.py"""
 
+import http.client
 import os
+import socket
 import sys
 import tempfile
 import threading
@@ -32,31 +34,161 @@ def quiet(frames):
     return [np.full(FRAME, 5, np.int16).tobytes()] * frames
 
 
+def speech(loud, seconds=3.0):
+    """Sound with short pauses, as in talking."""
+    return b"".join((tone(17, loud) + quiet(8)) * int(seconds * 2))
+
+
 def test_slow_groq_is_asked_twice():
-    answers = [after(1.0, "late"), after(0.05, "fast")]
-    assert core.first_success(answers, 0.1) == "fast"
+    assert core.first_answer([after(1.0, "late"), after(0.05, "fast")], None, 0.1) == ("fast", "Groq")
 
 
-def test_bad_key_is_not_retried():
-    calls = []
+def test_backup_steps_in():
+    offline, limit = core.OfflineError("offline"), core.LimitError("HTTP 429", 60)
+    here = "this computer"
 
-    def bad():
-        calls.append(1)
-        raise core.TranscriptionError("HTTP 401")
+    def ask(groq, backup, slow_after):
+        return core.first_answer([groq, groq], backup, slow_after)
+    assert ask(after(0, "groq"), after(0, "local"), 1) == ("groq", "Groq")  # never needed when Groq answers
+    assert ask(after(0, offline), after(0, "local"), 1) == ("local", here)
+    assert ask(after(0, limit), after(0, "local"), 1) == ("local", here)
+    assert ask(after(2, "stalled"), after(0, "local"), 0.05) == ("local", here)
+    for error, backup in ((offline, None), (core.TranscriptionError("HTTP 401"), after(0, "local"))):
+        try:
+            ask(after(0, error), backup, 1)
+            raise AssertionError("no error")
+        except core.TranscriptionError as e:
+            assert e is error  # a rejected key is always reported: the user has to fix it
+
+
+def test_surprises_never_hang():
+    assert core.first_answer([after(0, KeyError("odd"))], after(0, "local"), 1)[0] == "local"
     try:
-        core.first_success([bad, bad], 0.1)
+        core.first_answer([after(0, KeyError("odd"))], None, 1)
         raise AssertionError("no error")
     except core.TranscriptionError:
-        assert len(calls) == 1
+        pass
 
 
-def test_first_engine_wins():
-    pick = core._pick_text
-    offline = core.OfflineError("offline")
-    assert pick(after(0.3, "groq"), after(0.05, "local"), False)[0] == "local"
-    assert pick(after(0.3, "groq"), after(0.05, "local"), True)[0] == "groq"  # mixed languages wait for Groq
-    assert pick(after(0, offline), after(0.05, "local"), True)[0] == "local"
-    assert pick(after(0.1, "groq"), after(0, ""), False)[0] == "groq"  # nothing heard locally: ask Groq
+def test_the_most_telling_error_is_shown():
+    try:
+        broken, limited = core.OfflineError("broken"), core.LimitError("HTTP 429", 60)
+        core.first_answer([after(0, broken), after(0, limited)], None, 1)
+        raise AssertionError("no error")
+    except core.LimitError:
+        pass
+
+
+class FakeGroq(core._KeepAliveClient):
+    """A small server that takes a transcription request and remembers what arrived."""
+
+    def __init__(self, break_first=False, limited=()):
+        super().__init__("test")
+        self.got, self.break_first, self.limited = [], break_first, limited
+        self.server = socket.create_server(("127.0.0.1", 0))
+        threading.Thread(target=self._serve, daemon=True).start()
+
+    def _open(self):
+        conn = http.client.HTTPConnection("127.0.0.1", self.server.getsockname()[1], timeout=5)
+        conn.connect()
+        return conn
+
+    def _serve(self):
+        while True:
+            conn, _ = self.server.accept()
+            threading.Thread(target=self._talk, args=(conn,), daemon=True).start()
+
+    def _talk(self, conn):
+        f = conn.makefile("rb")
+        while line := f.readline():
+            head = {}
+            while (h := f.readline().strip()):
+                name, value = h.decode().split(": ", 1)
+                head[name.lower()] = value
+            chunked = "transfer-encoding" in head
+            if chunked and self.break_first:
+                f.read(3000)
+                conn.shutdown(socket.SHUT_RDWR)
+                return
+            body = b""
+            if chunked:
+                while (n := int(f.readline() or b"-1", 16)):
+                    if n < 0:
+                        return  # cancelled
+                    body += f.read(n)
+                    f.readline()
+                f.readline()
+            else:
+                body = f.read(int(head["content-length"]))
+            wav = body.split(b"audio/wav\r\n\r\n")[1].rsplit(b"\r\n--", 1)[0]
+            model = body.split(b'name="model"')[1].split()[0].decode()
+            self.got.append(("streamed" if chunked else "whole", wav[44:], body, model))
+            if model in self.limited:
+                conn.sendall(b"HTTP/1.1 429 Too Many\r\nRetry-After: 500\r\nContent-Length: 0\r\n\r\n")
+                continue
+            conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\nHello.")
+
+
+def dictate(groq, pcm, end="finish", backup=None):
+    core.GROQ, cfg = groq, {**core.BASE_CONFIG, "groq_api_key": "k", "use_llm": False, "whisper_prompt": "Nah bro."}
+    upload = core.Upload(cfg)
+    for i in range(0, len(pcm), core.FRAME_BYTES):
+        upload.feed(pcm[i:i + core.FRAME_BYTES])
+        time.sleep(0.001)
+    try:
+        return core.transcribe(pcm, cfg, backup, upload=upload) if end == "finish" else None
+    finally:
+        upload.cancel()
+
+
+def test_voice_is_sent_while_talking():
+    loud, soft, click = speech(9000), speech(1500), b"".join(tone(3, 9000))
+    calm = b"".join(quiet(25))
+    groq = FakeGroq()
+    assert dictate(groq, loud) == "Hello."
+    assert [(how, pcm == loud + core.PADDING) for how, pcm, *_ in groq.got] == [("streamed", True)]
+    assert b'name="prompt"\r\n\r\nNah bro.\r\n' in groq.got[0][2]
+    dictate(groq, click + calm + loud)  # the click of a waking microphone is left out here too
+    assert groq.got[-1][:2] == ("streamed", calm + loud + core.PADDING)
+    dictate(groq, soft)
+    assert groq.got[-1][0] == "streamed" and core.rms(groq.got[-1][1]) > 3 * core.rms(soft)
+    dictate(groq, speech(9000, 0.5))  # too short for a head start
+    assert groq.got[-1][0] == "whole" and len(groq.got) == 4
+    assert dictate(groq, b"".join(quiet(150))) == "" and len(groq.got) == 4, "silence is never sent"
+
+
+def test_whole_recording_is_sent_if_the_head_start_fails():
+    groq = FakeGroq(break_first=True)
+    assert dictate(groq, speech(9000)) == "Hello."
+    assert [how for how, *_ in groq.got] == ["whole"]
+
+
+def test_free_limits():
+    fast, big = core.MODELS
+    groq, asked = FakeGroq(limited=[fast]), lambda g: [(how, model) for how, _, _, model in g.got]
+    try:
+        for _ in range(2):
+            assert dictate(groq, speech(9000)) == "Hello."
+        assert asked(groq) == [("streamed", fast), ("whole", big), ("streamed", big)], "the second time it knows"
+        core._limited.clear()
+        groq = FakeGroq(limited=core.MODELS)
+        for _ in range(2):
+            assert dictate(groq, speech(9000), backup=after(0, "local")) == "local"
+        assert asked(groq) == [("streamed", fast), ("whole", big)], "then it doesn't even ask"
+        try:
+            dictate(groq, speech(9000))
+            raise AssertionError("no error")
+        except core.LimitError as e:
+            assert e.wait == 500
+    finally:
+        core._limited.clear()
+
+
+def test_cancelled_dictation_is_never_finished():
+    groq = FakeGroq()
+    dictate(groq, speech(9000), end="cancel")
+    time.sleep(0.2)
+    assert groq.got == []
 
 
 def test_dictionary():
@@ -132,36 +264,36 @@ class FakeEngine:
         return f"[{len(self.heard)}]"
 
 
-def speak(live, frames):
+def speak(phrases, frames):
     for f in frames:
-        live.feed(f, core.rms(f))
+        phrases.feed(f, core.rms(f))
 
 
-def test_live_phrases():
+def test_phrases():
     engine = FakeEngine()
-    live = yap_local.Live(engine=engine)
-    speak(live, quiet(20) + tone(300) + quiet(60))
+    phrases = yap_local.Phrases(engine=engine)
+    speak(phrases, quiet(20) + tone(300) + quiet(60))
     time.sleep(0.2)
     before = len(engine.heard)
     assert before >= 1, "a finished phrase is transcribed during the recording"
-    speak(live, tone(100))
-    assert live.finish().count("[") == 2, "two long phrases stay separate"
+    speak(phrases, tone(100))
+    assert phrases.finish().count("[") == 2, "two long phrases stay separate"
 
-    live = yap_local.Live(engine=FakeEngine())
-    speak(live, tone(60) + quiet(60) + tone(60))
-    assert live.finish().count("[") == 1, "two short phrases are heard as one"
+    phrases = yap_local.Phrases(engine=FakeEngine())
+    speak(phrases, tone(60) + quiet(60) + tone(60))
+    assert phrases.finish().count("[") == 1, "two short phrases are heard as one"
 
-    live = yap_local.Live(engine=FakeEngine())
-    speak(live, quiet(100))
-    assert live.finish() == ""
+    phrases = yap_local.Phrases(engine=FakeEngine())
+    speak(phrases, quiet(100))
+    assert phrases.finish() == ""
 
 
-def test_live_cancel():
-    live = yap_local.Live(engine=FakeEngine(0.05))
-    speak(live, tone(50))
-    live.cancel()
-    live.thread.join(1)
-    assert not live.thread.is_alive()
+def test_phrases_cancel():
+    phrases = yap_local.Phrases(engine=FakeEngine(0.05))
+    speak(phrases, tone(50))
+    phrases.cancel()
+    phrases.thread.join(1)
+    assert not phrases.thread.is_alive()
 
 
 def test_extras_are_off_by_default():
@@ -173,6 +305,23 @@ def test_extras_are_off_by_default():
         return
     fields = yap_insert.Fields()
     assert fields.listener is None and fields.current(1) is None  # nothing is watched until it's switched on
+
+
+def test_settings():
+    import yap_settings
+
+    core.CONFIG_PATH = os.path.join(tempfile.mkdtemp(), "config.json")
+    settings = yap_settings.Settings()
+    assert settings.state()["needs_setup"] and settings.state()["tidy"] and not settings.state()["casual"]
+    settings.set("casual", True)
+    assert core.load_config()["whisper_prompt"] == core.CASUAL_HINT
+    core.save_config({**core.load_config(), "whisper_prompt": "my own", "force_local": True, "groq_api_key": "old"})
+    settings.set("casual", False)
+    settings.set("casual", True)
+    assert core.load_config()["whisper_prompt"] == "my own", "a custom hint survives off and on"
+    assert settings.state()["key"] == ""  # force_local: Groq isn't used
+    settings.set("key", " new ")
+    assert settings.state()["key"] == "new" and not settings.state()["needs_setup"]
 
 
 if __name__ == "__main__":

@@ -55,7 +55,7 @@ BASE_CONFIG = {
     "dictionary": [],  # [{"word": "Groq", "sounds": "grok, grock"}]
     "keep_history": True,
     # Optional extras (Linux), off until the user switches them on:
-    "local_voice": False,  # the on-device model, see yap_local.py
+    "local_voice": False,  # the offline model, see yap_local.py
     "return_to_field": False,  # text goes back to where the user started, see yap_insert.py and extension/
 }
 
@@ -67,17 +67,15 @@ HOTKEYS = {
     "right ctrl": ("rctrl",),
 }
 
-# Tested whisper_prompt for casual Gen Z / Hinglish speech (see AGENTS.md, step 4).
-HINGLISH_HINT = (
+# The "Casual speech" switch: a tested whisper_prompt for slang and Hinglish (see AGENTS.md, step 4).
+CASUAL_HINT = (
     "Casual Gen Z texting, Hinglish in Roman script. Nah bro, ngl that's lowkey mid, fr. "
     "Yeah, I'm gonna dip, kal ka plan cancel ho gaya lol."
 )
 
-CASUAL_HINT = "Casual texting. Nah, ngl that's lowkey mid, fr. Yeah, I'm gonna dip lol."
-
 MIN_DURATION_S = 0.25
 TAIL_S = 0.3  # keep recording this long after the hotkey is released
-PAD_S = 0.5  # silence appended before transcription; Whisper drops words at an abrupt end
+PADDING = b"\0\0" * (SAMPLE_RATE // 2)  # 0.5 s of silence at the end; Whisper drops words at an abrupt end
 SILENCE_RMS = 120
 FRAME_BYTES = 640  # 20 ms at 16 kHz mono s16
 MIN_SPEECH_S = 0.2  # sustained sound needed; a mic-wake click or key tap lasts only a few frames
@@ -90,6 +88,14 @@ class TranscriptionError(Exception):
 
 class NoSoundError(TranscriptionError):
     """The microphone delivered nothing at all (muted, unplugged, wrong input)."""
+
+
+class LimitError(TranscriptionError):
+    """Groq's free limit is used up; it accepts requests again after `wait` seconds."""
+
+    def __init__(self, message: str, wait: float):
+        super().__init__(message)
+        self.wait = wait
 
 
 class OfflineError(TranscriptionError):
@@ -110,8 +116,13 @@ def save_config(cfg: dict):
     os.replace(tmp, CONFIG_PATH)
 
 
+def groq_key(cfg: dict) -> str:
+    """The key to use, or "" when nothing may leave this computer."""
+    return "" if cfg.get("force_local") else cfg.get("groq_api_key", "").strip()
+
+
 def needs_setup(cfg: dict) -> bool:
-    """True until the user has picked an engine (a Groq key, or this computer)."""
+    """True until there is a Groq key or the user chose to work without one."""
     return not (cfg.get("groq_api_key") or cfg.get("force_local") or cfg.get("local_voice"))
 
 
@@ -186,14 +197,16 @@ def rms(pcm: bytes) -> float:
     return float(np.sqrt(np.mean(samples.astype(np.float32) ** 2)))
 
 
-def to_wav(pcm: bytes) -> bytes:
+def to_wav(pcm: bytes, endless=False) -> bytes:
+    """`endless`: more audio will follow, nobody knows yet how much."""
     buf = io.BytesIO()
     with wave.open(buf, "wb") as wf:
         wf.setnchannels(1)
         wf.setsampwidth(2)
         wf.setframerate(SAMPLE_RATE)
         wf.writeframes(pcm)
-    return buf.getvalue()
+    wav = buf.getvalue()
+    return wav[:4] + b"\xff" * 4 + wav[8:40] + b"\xff" * 4 + wav[44:] if endless else wav
 
 
 def log(msg: str):
@@ -254,15 +267,16 @@ class _KeepAliveClient:
                 return
         conn.close()
 
-    def warm(self):
-        """Open a connection ahead of time (when recording starts)."""
+    def warm(self) -> bool:
+        """Open a connection ahead of time (when recording starts). False: the host can't be reached."""
         with self.lock:
             if self.idle:
-                return
+                return True
         try:
             self._give_back(self._open())
+            return True
         except OfflineError:
-            pass
+            return False
 
     def request(self, method, path, body, headers, timeout):
         headers = {"User-Agent": f"yap/{__version__}", **headers}
@@ -273,17 +287,39 @@ class _KeepAliveClient:
             try:
                 conn.sock.settimeout(timeout)
                 conn.request(method, path, body=body, headers=headers)
-                resp = conn.getresponse()
-                data = resp.read()
+                return self.answer(conn)
             except (http.client.HTTPException, OSError, AttributeError) as e:
                 conn.close()
                 if reused and not isinstance(e, TimeoutError):
                     continue  # the server closed this idle connection; try the next one
                 raise OfflineError(f"{self.host}: {e}") from e
-            self._give_back(conn)
-            if resp.status >= 400:
-                raise TranscriptionError(f"{self.host} HTTP {resp.status}: {data[:200].decode('utf-8', 'replace')}")
-            return data
+
+    def begin(self, path, headers, timeout):
+        """Start a request whose body is sent bit by bit, with send_part()."""
+        conn = self._take() or self._open()
+        conn.sock.settimeout(timeout)
+        conn.putrequest("POST", path)
+        for name, value in {"User-Agent": f"yap/{__version__}", "Transfer-Encoding": "chunked", **headers}.items():
+            conn.putheader(name, value)
+        conn.endheaders()
+        return conn
+
+    @staticmethod
+    def send_part(conn, data: bytes):
+        """b"" ends the request."""
+        conn.send(b"%x\r\n%s\r\n" % (len(data), data))
+
+    def answer(self, conn) -> bytes:
+        resp = conn.getresponse()
+        data = resp.read()
+        self._give_back(conn)
+        if resp.status >= 400:
+            message = f"{self.host} HTTP {resp.status}: {data[:200].decode('utf-8', 'replace')}"
+            if resp.status == 429:
+                wait = resp.getheader("retry-after") or ""
+                raise LimitError(message, float(wait) if wait.replace(".", "", 1).isdigit() else 60)
+            raise TranscriptionError(message)
+        return data
 
 
 GROQ = _KeepAliveClient("api.groq.com")
@@ -300,76 +336,174 @@ def check_groq_key(key: str) -> str:
         return "Key rejected (HTTP 401)" if "HTTP 401" in str(e) else str(e)[:120]
 
 
-def first_success(jobs, wait_between):
-    """Run jobs in order, starting the next one when the last is slow (or failed). First result wins."""
-    done = queue.Queue()
+def first_answer(asks, backup, slow_after):
+    """Ask Groq in one way; if that fails or is slow, in the next way too; then the backup. The first answer wins.
 
-    def run(job):
+    Returns (text, engine). A rejected key is always reported, because the user has to fix it.
+    """
+    jobs = [("Groq", ask) for ask in asks] + ([("this computer", backup)] if backup else [])
+    done, running, error = queue.Queue(), 0, None
+
+    def run(name, job):
         try:
-            done.put((job(), None))
+            done.put((name, job(), None))
         except TranscriptionError as e:
-            done.put((None, e))
+            done.put((name, "", e))
+        except Exception as e:  # noqa: BLE001 (whatever it was, never leave the user waiting)
+            done.put((name, "", TranscriptionError(f"{type(e).__name__}: {e}")))
 
-    error, running = None, 0
-    for i, job in enumerate(jobs):
-        threading.Thread(target=run, args=(job,), daemon=True).start()
-        running += 1
-        last = i == len(jobs) - 1
-        while running:
-            try:
-                value, err = done.get(timeout=None if last else wait_between)
-            except queue.Empty:
-                break  # slow: start the next one too
-            running -= 1
-            if err is None:
-                return value
-            error = err
-            if not isinstance(err, OfflineError):
-                raise err  # a bad key or rate limit won't get better by asking again
+    while jobs or running:
+        if jobs:
+            threading.Thread(target=run, args=jobs.pop(0), daemon=True).start()
+            running += 1
+        try:
+            name, text, err = done.get(timeout=slow_after if jobs else None)
+        except queue.Empty:
+            continue  # slow: start the next one too
+        running -= 1
+        if err is None:
+            return text, name
+        log(f"{name} failed: {err}")
+        if "HTTP 401" in str(err):
+            raise err
+        if error is None or isinstance(error, OfflineError):
+            error = err  # the most telling one
     raise error
 
 
-def groq_transcribe(wav: bytes, key: str, prompt: str = "") -> str:
-    """Groq sometimes stalls for many seconds: if it's slow, ask again in parallel and use the first answer."""
-    slow_after = 2.0 + len(wav) / BYTES_PER_SEC * 0.05
-    send = lambda: _groq_transcribe(wav, key, prompt)  # noqa: E731
-    return first_success([send, send], slow_after)
+TRANSCRIBE_PATH, TRANSCRIBE_TIMEOUT_S = "/openai/v1/audio/transcriptions", 12
+MODELS = ("whisper-large-v3-turbo", "whisper-large-v3")  # fastest first; each has a free limit of its own
+_limited = {}  # (key, model) -> when Groq accepts it again
 
 
-def _groq_transcribe(wav: bytes, key: str, prompt: str) -> str:
+def _free_models(key: str) -> list:
+    return [m for m in MODELS if _limited.get((key, m), 0) <= time.monotonic()]
+
+
+def _note_limit(key: str, model: str, e: Exception):
+    if isinstance(e, LimitError):
+        _limited[key, model] = time.monotonic() + e.wait
+
+
+def _form(key: str, prompt: str, model: str):
+    """(headers, what comes before the audio, what comes after it) of a transcription request."""
     boundary = "----yap" + uuid.uuid4().hex
-    extra = (
-        f"--{boundary}\r\n"
-        'Content-Disposition: form-data; name="prompt"\r\n\r\n'
-        f"{prompt}\r\n"
-        if prompt
-        else ""
-    )
-    body = (
-        f"--{boundary}\r\n"
-        'Content-Disposition: form-data; name="file"; filename="audio.wav"\r\n'
-        "Content-Type: audio/wav\r\n\r\n"
-    ).encode() + wav + (
-        f"\r\n--{boundary}\r\n"
-        'Content-Disposition: form-data; name="model"\r\n\r\n'
-        "whisper-large-v3-turbo\r\n"
-        f"--{boundary}\r\n"
-        'Content-Disposition: form-data; name="response_format"\r\n\r\n'
-        "text\r\n"
-        f"{extra}"
-        f"--{boundary}--\r\n"
-    ).encode()
-    data = GROQ.request(
-        "POST",
-        "/openai/v1/audio/transcriptions",
-        body,
-        {
-            "Authorization": f"Bearer {key}",
-            "Content-Type": f"multipart/form-data; boundary={boundary}",
-        },
-        timeout=12,
-    )
+    fields = {"model": model, "response_format": "text", **({"prompt": prompt} if prompt else {})}
+    before = "".join(f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'
+                     for name, value in fields.items())
+    before += (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="audio.wav"\r\n'
+               "Content-Type: audio/wav\r\n\r\n")
+    headers = {"Authorization": f"Bearer {key}", "Content-Type": f"multipart/form-data; boundary={boundary}"}
+    return headers, before.encode(), f"\r\n--{boundary}--\r\n".encode()
+
+
+def groq_transcribe(wav: bytes, key: str, prompt: str, model: str) -> str:
+    headers, before, after = _form(key, prompt, model)
+    try:
+        data = GROQ.request("POST", TRANSCRIBE_PATH, before + wav + after, headers, timeout=TRANSCRIBE_TIMEOUT_S)
+    except LimitError as e:
+        _note_limit(key, model, e)
+        raise
     return data.decode("utf-8").strip()
+
+
+class Upload:
+    """Sends the voice to Groq while the user is still talking, so that little is left to send on release.
+
+    It is only a head start: if anything goes wrong, transcribe() sends the whole recording as usual.
+    Short dictations and silence never start one.
+    """
+
+    START_BYTES = int(BYTES_PER_SEC * 1.5)
+    PART_BYTES = BYTES_PER_SEC // 5
+
+    def __init__(self, cfg: dict):
+        self.key, self.prompt = groq_key(cfg), full_prompt(cfg)
+        self.pcm = bytearray()
+        self.cond = threading.Condition()
+        self.thread = self.conn = self.skipped = self.error = self.text = None
+        self.ended = self.cancelled = False
+        self.peak = 0.0
+        self.model = next(iter(_free_models(self.key)), None)
+
+    def feed(self, frame: bytes, _level=0.0):
+        with self.cond:
+            self.pcm += frame
+            if self.model and self.thread is None and len(self.pcm) >= self.START_BYTES:
+                self.thread = threading.Thread(target=self._run, daemon=True)
+                self.thread.start()
+            self.cond.notify_all()
+
+    def usable(self, skipped: int) -> bool:
+        """Recording is over. Did the upload start well, and leave out the same `skipped` bytes at the start?"""
+        with self.cond:
+            return self.skipped == skipped and self.error is None and not self.cancelled
+
+    def finish(self) -> str:
+        with self.cond:
+            self.ended = True
+            self.cond.notify_all()
+        self.thread.join()
+        if self.error:
+            raise self.error
+        return self.text
+
+    def cancel(self):
+        """Stop sending. Does nothing once the answer is there."""
+        with self.cond:
+            self.cancelled = True
+            conn = self.conn
+            self.cond.notify_all()
+        if conn and conn.sock:
+            try:
+                conn.sock.shutdown(socket.SHUT_RDWR)  # wakes up a thread that is stuck sending
+            except OSError:
+                pass
+
+    def _boost(self, pcm: bytes) -> bytes:
+        """boost_quiet() for a recording that isn't over: go by the loudest sound so far."""
+        x = np.frombuffer(pcm, dtype=np.int16).astype(np.float32)
+        self.peak = max(self.peak, float(np.percentile(np.abs(x), 99.9)) if x.size else 0.0)
+        return _turn_up(pcm, x, self.peak)
+
+    def _run(self):
+        try:
+            with self.cond:
+                while not should_transcribe(bytes(self.pcm[-self.START_BYTES:])):
+                    more = len(self.pcm) + self.PART_BYTES
+                    self.cond.wait_for(lambda: len(self.pcm) >= more or self.cancelled)
+                    if self.cancelled:
+                        return
+                at = len(self.pcm) - len(strip_leading_click(bytes(self.pcm)))
+            headers, before, after = _form(self.key, self.prompt, self.model)
+            conn = GROQ.begin(TRANSCRIBE_PATH, headers, TRANSCRIBE_TIMEOUT_S)
+            with self.cond:
+                self.conn, self.skipped = conn, at
+            GROQ.send_part(conn, before + to_wav(b"", endless=True))
+            while True:
+                with self.cond:
+                    self.cond.wait_for(lambda: self.ended or self.cancelled
+                                       or len(self.pcm) - at >= self.PART_BYTES)
+                    if self.cancelled:
+                        raise OfflineError("cancelled")
+                    part, last = bytes(self.pcm[at:]), self.ended
+                at += len(part)
+                if part:
+                    GROQ.send_part(conn, self._boost(part))
+                if last:
+                    break
+            GROQ.send_part(conn, PADDING + after)
+            GROQ.send_part(conn, b"")
+            text = GROQ.answer(conn).decode("utf-8").strip()
+            with self.cond:
+                self.conn, self.text = None, text  # the connection is free for the next request
+        except Exception as e:  # noqa: BLE001 (transcribe() then sends the whole recording)
+            _note_limit(self.key, self.model, e)
+            with self.cond:
+                conn, self.conn = self.conn, None
+                self.error = OfflineError(f"sending while talking: {e}")
+            if conn:
+                conn.close()
 
 
 DEFAULT_LLM_PROMPT = (
@@ -562,7 +696,10 @@ def _drop_echo(text: str, prompt: str) -> str:
 def boost_quiet(pcm: bytes) -> bytes:
     """Turn up a quiet recording, so a soft voice or a low mic level is still understood."""
     x = np.frombuffer(pcm, dtype=np.int16).astype(np.float32)
-    peak = float(np.percentile(np.abs(x), 99.9)) if x.size else 0.0
+    return _turn_up(pcm, x, float(np.percentile(np.abs(x), 99.9)) if x.size else 0.0)
+
+
+def _turn_up(pcm: bytes, x, peak: float) -> bytes:
     if peak < 30 or peak >= 6000:
         return pcm
     return np.clip(x * min(8.0, 10000 / peak), -32768, 32767).astype(np.int16).tobytes()
@@ -591,89 +728,60 @@ def full_prompt(cfg: dict) -> str:
     return " ".join(x for x in (cfg.get("whisper_prompt", "").strip(), words and words + ".") if x)
 
 
-def prefers_groq(cfg: dict) -> bool:
-    """Mixed languages need Whisper; the on-device model only knows European languages."""
-    hint = cfg.get("whisper_prompt", "").strip()
-    return bool(hint) and hint != CASUAL_HINT
+def clean_whisper(text: str, pcm: bytes, prompt: str) -> str:
+    """Remove what Whisper makes up when it hears silence."""
+    return _drop_echo(filter_text(text, pcm), prompt)
 
 
-GROQ_HEAD_START_S = 3.0  # how long a mixed-language speaker waits for Groq before the local text is used
+def transcribe(pcm: bytes, cfg: dict, backup=None, offline=False, upload=None) -> str:
+    """Full pipeline: silence check -> speech to text -> clean-up -> dictionary. Returns "" for nothing to type.
 
-
-def _pick_text(groq, local, wait_for_groq: bool):
-    """Run both engines at once. Returns (text, engine name) from the first that answers, or from Groq
-    whenever it answers in time if `wait_for_groq`."""
-    done = queue.Queue()
-
-    def run(name, job):
-        try:
-            done.put((name, job(), None))
-        except TranscriptionError as e:
-            done.put((name, "", e))
-
-    jobs = {n: j for n, j in (("Groq", groq), ("this computer", local)) if j}
-    for name, job in jobs.items():
-        threading.Thread(target=run, args=(name, job), daemon=True).start()
-    backup, error = None, None
-    deadline = time.monotonic() + GROQ_HEAD_START_S
-    for _ in jobs:
-        try:
-            name, text, err = done.get(timeout=max(0.0, deadline - time.monotonic()) if backup else None)
-        except queue.Empty:
-            break
-        if err:
-            log(f"{name} failed: {err}")
-            error = err if error is None or isinstance(error, OfflineError) else error
-        elif not text or (wait_for_groq and name != "Groq"):
-            backup = backup or (text, name)  # heard nothing: see if the other engine did
-        else:
-            return text, name
-    if backup:
-        return backup
-    raise error
-
-
-def transcribe(pcm: bytes, cfg: dict, local_fallback=None, live=None) -> str:
-    """Full pipeline: gate -> speech to text -> filter -> optional LLM. Returns "" for nothing to type.
-
-    live: a function returning the on-device transcript (yap_local); it races Groq.
-    local_fallback: an older, slower engine (whisper.cpp), used only when Groq can't be reached.
-    Raises TranscriptionError when no engine is configured or all of them fail. Never logs what was said.
+    Groq does the work. `backup()` returns the text from this computer; it's used when there is no key, when the
+    caller already knows we're `offline`, or when Groq doesn't answer. `upload` is this recording, already on its way.
+    Raises TranscriptionError if nothing worked. Never logs what was said.
     """
     if len(pcm) >= BYTES_PER_SEC * MIN_DURATION_S and not np.frombuffer(pcm, dtype=np.int16).any():
         raise NoSoundError("No sound from the microphone")
-    pcm = strip_leading_click(pcm)
+    recorded, pcm = len(pcm), strip_leading_click(pcm)
     secs = len(pcm) / BYTES_PER_SEC
     if not should_transcribe(pcm):
         log(f"skipped: {secs:.1f}s, {speech_seconds(pcm):.2f}s of sound (too short or silent)")
         return ""
-    wav = to_wav(boost_quiet(pcm) + b"\0\0" * int(SAMPLE_RATE * PAD_S))
     t0 = time.monotonic()
-    key = "" if cfg.get("force_local") else cfg.get("groq_api_key", "").strip()
-    prompt = full_prompt(cfg)
-    groq = (lambda: groq_transcribe(wav, key, prompt)) if key else None
-    if not groq and not live and not local_fallback:
-        raise TranscriptionError("No Groq key yet. Open yap to add one.")
-    try:
-        if not groq and not live:
-            raise OfflineError("offline mode")
-        text, engine = _pick_text(groq, live, prefers_groq(cfg))
-    except OfflineError:
-        # Only an unreachable API falls back; a bad key or rate limit is shown instead.
-        if not local_fallback:
-            raise
-        text, engine = local_fallback(wav), "whisper.cpp"
+    key, prompt = groq_key(cfg), full_prompt(cfg)
+    if key and not offline:
+        def whole(model):
+            return lambda: groq_transcribe(to_wav(boost_quiet(pcm) + PADDING), key, prompt, model)
+
+        models = _free_models(key) or ([] if backup else MODELS[:1])
+        asks = [whole(m) for m in models] * (1 if len(models) > 1 else 2)
+        if asks and upload and upload.usable(recorded - len(pcm)):
+            asks[0] = upload.finish
+        text, engine = first_answer(asks, backup, 2.0 + secs * 0.05)
+    elif backup:
+        text, engine = backup(), "this computer"
+    elif key:
+        raise OfflineError("offline")
+    else:
+        raise TranscriptionError("Open yap to finish setting up")
     log(f"transcribed {secs:.1f}s in {(time.monotonic() - t0) * 1000:.0f} ms by {engine} ({len(text)} chars)")
-    if engine != "this computer":  # the on-device model stays silent on silence; Whisper makes things up
-        text = _drop_echo(filter_text(text, pcm), prompt)
-    if text and key and cfg.get("use_llm"):
-        llm = llm_prompt_for(cfg)
-        custom = bool(cfg.get("llm_prompt", "").strip())  # always runs; the built-in ones only when useful
-        if custom or (needs_cleanup(text) if llm is DEFAULT_LLM_PROMPT else needs_rewrite(text, cfg)):
-            t1 = time.monotonic()
-            text = llm_cleanup(text, key, llm, cfg.get("llm_model") or "qwen/qwen3.8-27b")
-            log(f"clean-up took {(time.monotonic() - t1) * 1000:.0f} ms")
+    if engine == "Groq":
+        text = clean_whisper(text, pcm, prompt)
+        if text and cfg.get("use_llm"):
+            text = tidy(text, key, cfg)
     return apply_dictionary(text, cfg)
+
+
+def tidy(text: str, key: str, cfg: dict) -> str:
+    """The "Tidy up" switch. Skipped when there is nothing to fix, so it costs no time then."""
+    llm = llm_prompt_for(cfg)
+    custom = bool(cfg.get("llm_prompt", "").strip())  # always runs
+    if not (custom or (needs_cleanup(text) if llm is DEFAULT_LLM_PROMPT else needs_rewrite(text, cfg))):
+        return text
+    t0 = time.monotonic()
+    text = llm_cleanup(text, key, llm, cfg.get("llm_model") or "qwen/qwen3.8-27b")
+    log(f"clean-up took {(time.monotonic() - t0) * 1000:.0f} ms")
+    return text
 
 
 def add_history(text: str, app: str = ""):
@@ -734,10 +842,10 @@ def llm_prompt_for(cfg: dict) -> str:
     return DEFAULT_LLM_PROMPT
 
 
-def warm_connections(cfg: dict):
-    """Pre-open the HTTPS connection while the user is still speaking."""
-    if cfg.get("groq_api_key", "").strip():
-        threading.Thread(target=GROQ.warm, daemon=True).start()
+def warm_connections(cfg: dict, on_offline=lambda: None):
+    """Open the HTTPS connection while the user is still speaking; `on_offline` runs if Groq can't be reached."""
+    if groq_key(cfg):
+        threading.Thread(target=lambda: GROQ.warm() or on_offline(), daemon=True).start()
 
 
 class HoldHotkey:

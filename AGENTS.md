@@ -9,19 +9,19 @@ and use the answers to pick the steps below. Never guess an answer the user can 
 - Hold `Ctrl + Shift` (for 150 ms, with no other key) → records the mic → release → transcribes → **types the text into
   the focused field**. `Esc` while holding cancels. The clipboard is untouched unless
   `copy_to_clipboard` is on.
-- Two Linux extras are **off by default**; the user switches them on in Settings: `local_voice` (on-device model) and
+- Two Linux extras are **off by default**; the user switches them on in the window: `local_voice` (on-device model) and
   `return_to_field` (text goes back to the field where the user started). Never switch them on without asking.
 - With `return_to_field`: (1) the field still has the cursor → handed over like an input method by the GNOME
   extension, or typed with `ydotool`; (2) the user moved on → filled in the background through AT-SPI (works in Firefox and
   GTK apps); (3) the app refuses (Chrome) → the pill shows "Click to insert". Windows/macOS type into the focused field.
 - Engine order (Linux `yap`):
   1. **Groq `whisper-large-v3-turbo`** (cloud, primary; fast, multilingual, handles Hinglish/mixed speech).
-  2. **On-device Parakeet Ultra** (`yap_local.py`, 510 MB download), if `local_voice` is on. It transcribes
-     during the recording (live words in the pill) and **races Groq**: the first answer wins. With a Hinglish or custom
-     style it waits up to 3 s for Groq, because the on-device model doesn't know Hindi.
-  3. Without it, an existing whisper.cpp model (`model_path`) is used **only when Groq can't be reached**.
-     API errors such as a bad key or rate limit are shown.
-  4. With `"force_local": true` the app never contacts Groq (fully offline).
+     On Linux the voice is sent while the user is still talking (`core.Upload`). When it is slow or its free limit is
+     used up, `whisper-large-v3` is asked: Groq counts each model's limit separately.
+  2. **On-device Parakeet Ultra** (`yap_local.py`, 510 MB download), if `local_voice` is on: only when Groq can't be
+     reached, is out of free requests or stalls, or when there is no key. It uses no memory otherwise.
+  3. Without it, an existing whisper.cpp model (`model_path`) is used in the same cases.
+  4. With no key, or `"force_local": true`, the app never contacts Groq (fully offline).
 - The cross-platform `yap.py` (Windows/macOS/prebuilt binaries) is **Groq only**: no offline mode.
 - Config: `~/.config/yap/config.json` (Windows: `%USERPROFILE%\.config\yap\config.json`).
   It is created with defaults on first run; edit it, then restart the app.
@@ -46,7 +46,7 @@ Ask these, in order. Defaults are in **bold**; recommend them if the user is uns
      3. Copy the key right away; Groq shows it only once.
    - Ask them to paste it, then write it to `"groq_api_key"` in the config yourself.
      Never invent, reuse or print the key back in full, and never commit it to git.
-4. If the on-device model is used: the user switches on Settings → **Voice on this computer**, or set
+4. If the on-device model is used: the user opens yap and switches on **Work without internet**, or set
    `"local_voice": true` and run
    `python3 ~/.local/share/yap/yap_local.py --download` (progress: `~/.local/share/yap-voice/download.json`).
 5. **How do you usually talk: plain English, slang, or mixing languages (e.g. Hinglish)? Which languages?**
@@ -82,7 +82,7 @@ If it says so, tell the user to **log out and back in** (new `input` group). Man
 For later code changes or `git pull`, `./update.sh` re-links the scripts and restarts the service.
 
 Optional, GNOME only: ask **"Should text go back to where you started talking, even if you switch tabs?"** If yes, the user
-switches on Settings → **Return text to where you started** (it installs the Shell extension and turns on GNOME's
+opens yap and switches on **Return to where you started** (it installs the Shell extension and turns on GNOME's
 accessibility setting; both are undone when switched off). It works fully after the next login.
 
 ### Windows / macOS
@@ -119,7 +119,7 @@ All keys:
 | `dictionary` | `[]` | `[{"word": "Groq", "sounds": "grok, grock"}]`: spelling of names and what is often heard instead. |
 | `local_voice` | `false` | Use the on-device model (Linux only). Needs the download. |
 | `return_to_field` | `false` | Text goes back to where the user started (GNOME only). Switch it in the window, which also installs the extension. |
-| `keep_history` | `true` | Save dictations to `~/.config/yap/history.jsonl` (the History tab). |
+| `keep_history` | `true` | Save dictations to `~/.config/yap/history.jsonl` (the History page). |
 | `whisper_prompt` | `""` | Short example of how the user talks: slang, spelling, language mix (step 4). |
 | `use_llm` | `true` | LLM clean-up on/off (needs Groq). On by default = light clean-up (fillers/repeats only). |
 | `intent_correction` | `true` | Wispr Flow-style rewrite (corrections, lists, formatting, misheard words) when the text needs it. `false` = light clean-up only. |
@@ -194,8 +194,8 @@ Lists are always numbered as `1) `, `2) `, …: rich-text apps such as Google Ch
 their own list and continue it on every new line, which showed as "• - bananas" and "2. 2. Chalk".
 
 What to tell the user:
-- **Groq free-tier limit:** the prompt is ~500 tokens, and `qwen/qwen3.8-27b` allows 7,000 input tokens per minute,
-  so about 12 dictations a minute. Beyond that the clean-up is skipped (logged as HTTP 429) and the raw text is typed.
+- **Groq free-plan limit** (since December 2026): 10 requests a minute and 100 a day for each model, shared by all keys of
+  the account. That's about 200 dictations a day (two Whisper models) and 100 clean-ups; beyond that the raw text is typed.
 - With `qwen/qwen3.8-27b` (default) it never changed meaning in tests, but it leaves hard sound-alikes alone
   ("error" for "era", "wealthy readers" for "12th graders"). `openai/gpt-oss-120b` fixes more but is ~3× slower
   and sometimes **invents** words, so it isn't the default.
@@ -226,10 +226,10 @@ setting to turn them off. Git checkouts are skipped: update those with `git pull
 | No `recording` line | User not in `input` group (log out/in), or another key was held. |
 | `skipped: … too short or silent` | Hold longer / speak louder; mic input level in system settings. |
 | `ydotool failed` | `systemctl --user enable --now ydotoold`; check `YDOTOOL_SOCKET` in the service. |
-| "Groq didn't accept your key" | Wrong Groq key. "Free limit reached" = HTTP 429, wait a minute. |
-| "You're offline" | No internet and no voice model: switch on "Voice on this computer" in Settings. |
+| "Groq didn't accept your key" | Wrong Groq key. "Free limit reached" = HTTP 429: 10 a minute and 100 a day for each model. Wait, switch on "Work without internet", or upgrade at Groq. |
+| "You're offline" | No internet and no voice model: open yap and switch on "Work without internet". |
 | "Your microphone is silent or muted" | The mic sends pure silence: check the input device in system settings. |
-| Text only goes to the focused field | "Return text to where you started" is off, or the extension isn't loaded yet: log out and back in; `gnome-extensions info yap@adityapokuri229.github.io`. |
+| Text only goes to the focused field | "Return to where you started" is off, or the extension isn't loaded yet: log out and back in; `gnome-extensions info yap@adityapokuri229.github.io`. |
 | Slang/Hindi words garbled | Set `whisper_prompt` to an example of their style; say slang inside a sentence; offline doesn't support Hindi. |
 | Hint sentence gets typed on a quick tap | Update the app (`./update.sh`); newer versions drop transcripts that copy the hint. |
 
@@ -237,8 +237,9 @@ setting to turn them off. Git checkouts are skipped: update those with `git pull
 
 The code is small on purpose; edit it directly:
 - `whisper_core.py`: shared pipeline (config, silence gate, Groq, LLM, dictionary, history, hotkey timing).
-- `yap`: Linux app; `yap_audio.py` (mic), `yap_local.py` (on-device model, live words, download), `yap_insert.py` (where the
+- `yap`: Linux app; `yap_audio.py` (mic), `yap_local.py` (on-device model, download), `yap_insert.py` (where the
   text goes), `yap_shell.py` + `extension/` (GNOME), `yap_pill.py` (pill).
-- `yap_settings.py` + `ui/settings.html`: the window. Checks: `python tests/test_core.py`.
+- `yap_window.py` + `ui/window.css`: the window on Linux (GTK). `yap_settings.py`: what its switches do, and with
+  `ui/settings.html` the window on Windows/macOS. Checks: `python tests/test_core.py`.
 - `yap.py`: cross-platform app (pynput hotkey/typing, Tk pill, sounddevice).
 - More hotkeys: `HOTKEYS` in `whisper_core.py` (Linux), the key sets in `start_hotkey_listener` (Windows/macOS).

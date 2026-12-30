@@ -9,6 +9,7 @@ Switched on, there are three ways, best first:
   3. The app refuses that (Chrome does): keep the text, and insert it when the user clicks the pill.
 """
 
+import os
 import re
 import shutil
 import subprocess
@@ -88,7 +89,7 @@ class Fields:
             self.listener = self.last = self.filled = None
 
     def _on_focus(self, event):
-        if event.detail1:
+        if event.detail1 and event.source.get_process_id() != os.getpid():
             self.last = event.source
             self.catch_up(event.source)
 
@@ -118,7 +119,7 @@ class Fields:
 
     def current(self, pid=0):
         """The focused field (of the app with this pid, if known)."""
-        if not self.listener:
+        if not self.listener or pid == os.getpid():  # yap's own window would be asking itself, and wait forever
             return None
         try:
             if self.last and self.has_focus(self.last) and pid in (0, self.last.get_process_id()):

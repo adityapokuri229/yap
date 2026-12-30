@@ -29,12 +29,12 @@ class Leveler:
 
 
 class Mic:
-    """Starts capturing immediately. Frames are kept, and passed to `on_frame(frame, rms)` once it is set."""
+    """Starts capturing immediately. Frames are kept, and passed to everyone who is attached."""
 
     def __init__(self):
         self.frames = []
         self.levels = []
-        self.on_frame = None
+        self.listeners = []
         self.lock = threading.Lock()
         self.stopped = False
         self.proc = subprocess.Popen(
@@ -59,15 +59,15 @@ class Mic:
             with self.lock:
                 self.frames.append(data)
                 self.levels.append(level)
-                if self.on_frame:
-                    self.on_frame(data, level)
+                for on_frame in self.listeners:
+                    on_frame(data, level)
 
     def attach(self, on_frame):
-        """Hand over everything captured so far, then every new frame."""
+        """Call on_frame(frame, rms) for everything captured so far, then for every new frame."""
         with self.lock:
             for data, level in zip(self.frames, self.levels):
                 on_frame(data, level)
-            self.on_frame = on_frame
+            self.listeners.append(on_frame)
 
     def _still_talking(self) -> bool:
         with self.lock:

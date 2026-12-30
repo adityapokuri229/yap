@@ -5,23 +5,23 @@ The quick way is in the [README](../README.md#install). This page has every manu
 You need a free Groq API key for everything except fully-offline Linux:
 1. Sign in at https://console.groq.com (Google, GitHub or email). No credit card.
 2. **API Keys** (https://console.groq.com/keys) → **Create API Key** → name it `yap` → **Submit**.
-3. Copy it now (starts with `gsk_`); Groq shows it once. Paste it into yap's settings window.
+3. Copy it now (starts with `gsk_`); Groq shows it once. Paste it into yap's window.
 
 Keep it private. If it leaks, delete it on the API Keys page and make a new one.
 
 ## Linux (native app, recommended)
 
-Uses `evdev` (hotkey), `parecord` (mic), `ydotool` (typing), optionally a GNOME Shell extension and AT-SPI (returning
-text to where you started) and the system WebKitGTK (window). Best on GNOME Wayland; works on X11 and other desktops. `install.sh` does all of this; manual steps:
+Uses `evdev` (hotkey), `parecord` (mic), `ydotool` (typing), GTK (pill and window), and optionally
+a GNOME Shell extension and AT-SPI (returning text to where you started). Best on GNOME Wayland; works on X11 and other desktops. `install.sh` does all of this; manual steps:
 
 1. Packages:
    ```bash
    # Fedora
-   sudo dnf install -y python3-gobject python3-cairo gtk3 at-spi2-core webkit2gtk4.1 python3-numpy python3-evdev ydotool pulseaudio-utils
+   sudo dnf install -y python3-gobject python3-cairo gtk3 at-spi2-core python3-numpy python3-evdev ydotool pulseaudio-utils
    # Debian / Ubuntu
-   sudo apt install -y python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-atspi-2.0 gir1.2-webkit2-4.1 python3-numpy python3-evdev ydotool pulseaudio-utils
+   sudo apt install -y python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-atspi-2.0 python3-numpy python3-evdev ydotool pulseaudio-utils
    # Arch
-   sudo pacman -S --needed python-gobject python-cairo gtk3 at-spi2-core webkit2gtk-4.1 python-numpy python-evdev ydotool libpulse
+   sudo pacman -S --needed python-gobject python-cairo gtk3 at-spi2-core python-numpy python-evdev ydotool libpulse
    ```
    yap needs **ydotool 1.0 or newer** (`ydotool type --key-delay`). Older Ubuntu releases ship 0.1.x: build a
    newer one from https://github.com/ReimuNotMoe/ydotool if typing fails.
@@ -44,7 +44,7 @@ text to where you started) and the system WebKitGTK (window). Best on GNOME Wayl
 
 ### Optional: return text to where you started (GNOME)
 
-Off by default. Open yap → **Settings** → **Return text to where you started** → **On**, then log out and back in once.
+Off by default. Open yap and switch on **Return to where you started**, then log out and back in once.
 Switching it on:
 
 - copies yap's extension to `~/.local/share/gnome-shell/extensions/yap@adityapokuri229.github.io`. It tells yap which
@@ -54,11 +54,12 @@ Switching it on:
 
 Switching it off removes the extension and puts the setting back.
 
-### Optional: offline voice
+### Optional: work without internet
 
-Open yap → **Settings** → **Voice on this computer** → **On** (off by default; downloads 510 MB, checked against fixed SHA-256 sums, stored in
-`~/.local/share/yap-voice`). It uses about 800 MB of memory while you dictate and none a few minutes later.
-Pick **Only on this computer** to never use Groq.
+Off by default. Open yap and switch on **Work without internet**: it downloads a 510 MB voice model (checked against fixed
+SHA-256 sums, stored in `~/.local/share/yap-voice`). The model takes over when Groq can't be reached or its free limit is
+used up. It uses about 800 MB of memory while it works, none otherwise. Without a Groq key it does all the work, and
+nothing you say leaves your computer.
 
 An existing whisper.cpp setup (`whisper-cli` in your `PATH` and `"model_path"` in the config) is still used as a last
 resort when Groq can't be reached and the voice model isn't installed.
@@ -104,7 +105,7 @@ Allow the app (or your Terminal) in **System Settings → Privacy & Security** u
 systemctl --user disable --now yap ydotoold
 rm -f ~/.config/systemd/user/{yap,ydotoold}.service ~/.local/bin/yap ~/.local/share/applications/yap.desktop
 rm -rf ~/.local/share/yap ~/.local/share/yap-voice ~/.config/yap
-# If "Return text to where you started" was on (or switch it off in Settings first):
+# If "Return to where you started" was on (or switch it off in yap first):
 gnome-extensions uninstall yap@adityapokuri229.github.io
 gsettings reset org.gnome.desktop.interface toolkit-accessibility   # unless you use a screen reader
 ```

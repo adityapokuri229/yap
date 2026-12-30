@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""On-device speech to text (Linux): Parakeet Ultra through transcribe.cpp.
+"""Speech to text without internet (Linux): Parakeet Ultra through transcribe.cpp.
 
 Optional and off by default: yap downloads it (about 510 MB, checked against the SHA-256 sums below) when the user
-switches it on in Settings. The model runs in a child process that starts with the first dictation and exits after a few idle
-minutes, so its memory is only used while you dictate and a crash in it can't take yap down.
+switches on "Work without internet". The model runs in a child process that only starts when Groq can't be reached (or
+there is no key) and exits after a few idle minutes, so it normally uses no memory and a crash in it can't take yap down.
 
     yap_local.py --serve      the child process
     yap_local.py --download   fetch the files, writing progress to download.json
@@ -91,7 +91,7 @@ class Engine:
         self.last_used = 0.0
 
     def warm(self):
-        """Load the model in the background (call when recording starts)."""
+        """Load the model in the background, while the user is still talking."""
         threading.Thread(target=self._ensure_quietly, daemon=True).start()
 
     def _ensure_quietly(self):
@@ -158,19 +158,14 @@ PAUSE_FRAMES = 40  # 0.8 s of quiet ends a phrase
 MERGE_FRAMES = 300  # phrases that fit in 6 s together are heard as one: a pause to think isn't a full stop
 MIN_PHRASE_FRAMES = 25  # a phrase has at least 0.5 s of speech
 MAX_PHRASE_FRAMES = 1000  # 20 s without a pause: split at the quietest moment
-PREVIEW_MAX_FRAMES = 200  # no previews of phrases longer than 4 s; they would delay the real answer
-PREVIEW_EVERY_S = 0.9
 EDGE_FRAMES = 6
 
 
-class Live:
-    """Transcribes finished phrases during the recording, so little is left to do when the keys are released.
+class Phrases:
+    """Transcribes finished phrases during the recording, so little is left to do when the keys are released."""
 
-    `on_words(text)` gets everything heard so far, for the pill.
-    """
-
-    def __init__(self, vocab=(), on_words=lambda text: None, engine=None):
-        self.engine, self.vocab, self.on_words = engine or ENGINE, vocab, on_words
+    def __init__(self, vocab=(), engine=None):
+        self.engine, self.vocab = engine or ENGINE, vocab
         self.cond = threading.Condition()
         self.levels = []  # of the whole recording
         self.open, self.open_levels = [], []  # the phrase being spoken
@@ -179,8 +174,7 @@ class Live:
         self.ready = []  # finished phrases waiting for the engine
         self.texts = []
         self.last_phrase = b""  # audio of texts[-1]
-        self.preview = (0, "")  # (speech frames covered, text) of the open phrase
-        self.done = self.cancelled = False
+        self.done = False
         self.error = None
         self.thread = threading.Thread(target=self._work, daemon=True)
         self.thread.start()
@@ -205,75 +199,50 @@ class Live:
                 recent = self.open_levels[-200:]
                 sums = [sum(recent[i:i + 8]) for i in range(len(recent) - 8)]
                 self._cut(len(self.open) - 200 + sums.index(min(sums)) + 4)
-            self.cond.notify()
 
     def _cut(self, at: int):
         self.ready.append(b"".join(self.open[:at]))
         self.open, self.open_levels = self.open[at:], self.open_levels[at:]
         self.speech = sum(x > self.threshold for x in self.open_levels)
-        self.preview = (0, "")
+        self.cond.notify()
 
     def _work(self):
-        next_preview = 0.0
         while True:
             with self.cond:
-                while not (self.ready or self.done or self._preview_due(next_preview)):
-                    self.cond.wait(0.1)
-                if self.cancelled or (self.done and not self.ready):
+                while not (self.ready or self.done):
+                    self.cond.wait()
+                if not self.ready:
                     return
-                phrase = self.ready.pop(0) if self.ready else None
-                pcm, covered = phrase or b"".join(self.open), self.speech
-                merge = phrase and self.texts and len(self.last_phrase + phrase) <= MERGE_FRAMES * core.FRAME_BYTES
+                pcm = self.ready.pop(0)
+                merge = self.texts and len(self.last_phrase + pcm) <= MERGE_FRAMES * core.FRAME_BYTES
                 if merge:
-                    pcm = self.last_phrase + phrase
+                    pcm = self.last_phrase + pcm
             try:
                 text = self.engine.run(pcm, self.vocab)
-            except core.TranscriptionError as e:
+            except Exception as e:  # noqa: BLE001 (finish() reports it)
                 with self.cond:
                     self.error, self.done = e, True
                     self.ready.clear()
                 return
-            with self.cond:
-                if phrase:
-                    self.texts[len(self.texts) - bool(merge):] = [text]
-                    self.last_phrase = pcm
-                elif not self.ready:  # else that phrase was cut meanwhile and is transcribed again in full
-                    self.preview = (covered, text)
-                heard = self._joined(self.preview[1])
-                show = not self.done
-            next_preview = time.monotonic() + PREVIEW_EVERY_S
-            if show and heard:
-                self.on_words(heard)
-
-    def _preview_due(self, at: float) -> bool:
-        return (time.monotonic() >= at and self.speech >= MIN_PHRASE_FRAMES and self.speech > self.preview[0] + 10
-                and len(self.open) <= PREVIEW_MAX_FRAMES)
-
-    def _joined(self, last="") -> str:
-        return " ".join(t for t in (*self.texts, last) if t)
+            self.texts[len(self.texts) - bool(merge):] = [text]
+            self.last_phrase = pcm
 
     def finish(self) -> str:
         """The recording is over: transcribe what's left and return the whole text."""
         with self.cond:
-            covered, text = self.preview
-            if self.speech > 3:
-                if text and self.speech - covered <= 3:
-                    self.ready_text = text  # nothing new was said since the last preview
-                else:
-                    self.ready_text = ""
-                    self.ready.append(b"".join(self.open))
-            else:
-                self.ready_text = ""
+            if self.speech > 3 and not self.done:
+                self.ready.append(b"".join(self.open))
             self.done = True
             self.cond.notify()
         self.thread.join()
         if self.error:
             raise self.error
-        return self._joined(self.ready_text)
+        return " ".join(t for t in self.texts if t)
 
     def cancel(self):
         with self.cond:
-            self.done = self.cancelled = True
+            self.done = True
+            self.ready.clear()
             self.cond.notify()
 
 

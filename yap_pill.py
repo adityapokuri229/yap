@@ -1,6 +1,8 @@
-"""The pill: a waveform and the last few words. Drawn by the GNOME extension, or by GTK without it."""
+"""The pill: a waveform while you talk. Drawn by the GNOME extension, or by GTK without it."""
 
+import ctypes
 import math
+import os
 import time
 
 import cairo
@@ -11,23 +13,40 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("PangoCairo", "1.0")
 from gi.repository import GLib, Gtk, Pango, PangoCairo  # noqa: E402
 
-LIVE_CHARS = 30
+def load_font():
+    """Make the bundled Geist font available to this process (before any text is laid out)."""
+    try:
+        fontconfig = ctypes.CDLL("libfontconfig.so.1")
+        path = os.path.join(os.path.dirname(os.path.realpath(__file__)), "ui", "geist.ttf")
+        fontconfig.FcConfigAppFontAddFile(None, path.encode())
+    except (OSError, AttributeError):
+        pass  # the system font is fine too
+
+
+load_font()
+
 BARS, BAR_W, GAP, MAX_H, HEIGHT, PAD = 5, 3, 3, 16, 28, 13
 MAX_WIDTH = 440
 WEIGHT = (0.55, 0.85, 1, 0.8, 0.5)
 
 
-def last_words(text: str, limit=LIVE_CHARS) -> str:
-    """The end of the text, cut at a word: "…send it by five"."""
-    text = " ".join(text.split())
-    if len(text) <= limit:
-        return text
-    tail = text[-limit:]
-    return "…" + (tail[tail.index(" ") + 1:] if " " in tail[:-1] else tail)
+def draw_wave(cr, x, h, bars, working=False):
+    """The yap waveform, or three pulsing dots while it's working."""
+    cr.set_line_cap(1)
+    cr.set_line_width(BAR_W)
+    for i in range(BARS):
+        if working and i % 2:
+            continue
+        alpha = 0.35 + 0.65 * max(0, math.sin(time.monotonic() * 6 - i * 0.9)) if working else 0.95
+        n = 0 if working else max(0.0, min(1.0, bars[i])) * (MAX_H - BAR_W)
+        cr.set_source_rgba(0.957, 0.957, 0.961, alpha)
+        cr.move_to(x + i * (BAR_W + GAP) + BAR_W / 2, (h - n) / 2)
+        cr.line_to(x + i * (BAR_W + GAP) + BAR_W / 2, (h + n) / 2 + 0.01)
+        cr.stroke()
 
 
 class Pill:
-    """States: rec (waveform + words), work (three dots), ready (click to insert), error, note."""
+    """States: rec (waveform), work (three dots), ready (click to insert), error, note."""
 
     def __init__(self, shell, cfg, on_click):
         self.shell, self.cfg, self.on_click = shell, cfg, on_click
@@ -51,9 +70,6 @@ class Pill:
             self.gtk = self.gtk or GtkPill(self.cfg, self.on_click)
             self.gtk.set_state(state, text)
         return False
-
-    def words(self, text):
-        GLib.idle_add(self._show, "rec", last_words(text))
 
     def level(self, value):
         if self.shell.ready:
@@ -135,18 +151,7 @@ class GtkPill(Gtk.Window):
         cr.stroke()
         x = PAD
         if self.state in ("rec", "work"):
-            working = self.state == "work"
-            cr.set_line_cap(1)
-            cr.set_line_width(BAR_W)
-            for i in range(BARS):
-                if working and i % 2:
-                    continue
-                alpha = 0.35 + 0.65 * max(0, math.sin(time.monotonic() * 6 - i * 0.9)) if working else 0.95
-                n = 0 if working else max(0.0, min(1.0, self.bars[i])) * (MAX_H - BAR_W)
-                cr.set_source_rgba(0.957, 0.957, 0.961, alpha)
-                cr.move_to(x + i * (BAR_W + GAP) + BAR_W / 2, (h - n) / 2)
-                cr.line_to(x + i * (BAR_W + GAP) + BAR_W / 2, (h + n) / 2 + 0.01)
-                cr.stroke()
+            draw_wave(cr, x, h, self.bars, self.state == "work")
             x += BARS * (BAR_W + GAP) - GAP
         else:
             cr.set_source_rgb(*((0.973, 0.443, 0.443) if self.state == "error" else (0.957, 0.957, 0.961)))

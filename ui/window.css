@@ -1,0 +1,92 @@
+/* The Linux window (yap_window.py). Same colours as ui/settings.html. */
+@define-color bg #08090a;
+@define-color panel #111215;
+@define-color raised #17181c;
+@define-color line #1f2125;
+@define-color line_strong #2e3136;
+@define-color ink #f4f4f5;
+@define-color soft #b6b9bf;
+@define-color muted #868a92;
+
+.yap, .yap * {
+  font-family: Geist, "Adwaita Sans", Inter, sans-serif;
+  -gtk-outline-radius: 8px;
+  outline-color: rgba(255, 255, 255, .35);
+  outline-offset: -2px;
+  text-shadow: none;
+  -gtk-icon-shadow: none;
+}
+window.yap { background: @bg; color: @ink; font-size: 14px; }
+.yap stack, .yap viewport, .yap scrolledwindow { background: none; }
+window.yap decoration { border-radius: 14px; box-shadow: 0 0 0 1px rgba(255, 255, 255, .08), 0 12px 36px rgba(0, 0, 0, .55); }
+window.yap { border-radius: 0 0 14px 14px; }
+
+/* header */
+.yap headerbar { background: @bg; border: 0; box-shadow: none; min-height: 50px; padding: 0 12px 0 20px; border-radius: 14px 14px 0 0; }
+.yap headerbar label { font-size: 15px; font-weight: 600; color: @ink; }
+.yap headerbar .wordmark { font-size: 21px; font-weight: 700; letter-spacing: -.8px; }
+.yap headerbar button { background: none; border: 0; box-shadow: none; padding: 5px 7px; min-height: 20px; min-width: 20px; border-radius: 8px; color: @muted; }
+.yap headerbar button:hover { background: @raised; color: @ink; }
+.yap headerbar button label { font-size: 13.5px; font-weight: 500; color: inherit; }
+.yap headerbar .back { margin-left: -10px; }
+
+.yap .page { padding: 8px 20px 24px; }
+.yap .lead { color: @soft; font-size: 13.5px; }
+.yap .under { color: @muted; font-size: 12.5px; padding: 0 4px; }
+.yap .big { font-size: 25px; font-weight: 600; letter-spacing: -.6px; }
+.yap .welcome { padding-top: 56px; }
+
+/* the pill-shaped field */
+.yap .try { background: @panel; border: 1px solid @line_strong; border-radius: 26px; padding: 14px 22px; }
+.yap textview, .yap textview text { background: none; color: @ink; font-size: 15px; caret-color: @ink; }
+.yap .try-hint { color: @ink; font-size: 15px; font-weight: 500; margin-left: 3px; }
+.yap .hint { color: #6d7179; font-size: 14px; margin-left: 15px; }
+.yap .hint.icon { margin-left: 39px; }
+
+/* cards and rows */
+.yap .card { background: @panel; border: 1px solid @line; border-radius: 14px; }
+.yap .row { background: none; border: 0; box-shadow: none; padding: 11px 16px; border-radius: 0; min-height: 22px; }
+.yap .card > * + * .row, .yap .card > .row + .row { border-top: 1px solid @line; }
+.yap button.row:hover { background: rgba(255, 255, 255, .025); }
+.yap button.row:active { background: rgba(255, 255, 255, .05); }
+.yap .title { font-size: 14px; font-weight: 500; color: @ink; }
+.yap .about { font-size: 12.5px; font-weight: 400; color: @muted; }
+.yap .about.bad { color: #f87171; }
+.yap .value { font-size: 13px; font-weight: 400; color: @muted; }
+.yap .row image { color: @muted; }
+.yap .said { font-size: 14px; font-weight: 400; color: @ink; }
+.yap .empty { color: @muted; padding: 72px 0; }
+
+.yap switch { background: #2a2c31; border: 0; border-radius: 99px; min-width: 40px; min-height: 24px; padding: 0; box-shadow: none; transition: background 140ms ease; }
+.yap switch:checked { background: @ink; }
+.yap switch slider { background: #9b9ea6; border: 0; box-shadow: none; border-radius: 99px; min-width: 18px; min-height: 18px; margin: 3px; }
+.yap switch:checked slider { background: #08090a; }
+.yap .row switch image { color: transparent; }
+
+.yap .cap { background: @raised; border: 1px solid @line_strong; border-bottom-width: 2px; border-radius: 7px; padding: 3px 9px; font-size: 13px; font-weight: 500; color: @ink; }
+
+.yap entry { background: @panel; border: 1px solid @line_strong; border-radius: 10px; box-shadow: none; min-height: 38px; padding: 0 13px; color: @ink; font-size: 14px; caret-color: @ink; }
+.yap entry:focus { border-color: #565a63; }
+.yap entry image { color: @muted; }
+.yap selection, .yap entry selection { background: rgba(255, 255, 255, .22); color: @ink; }
+
+.yap button.solid { background: @ink; border: 0; box-shadow: none; border-radius: 10px; min-height: 38px; padding: 0 16px; }
+.yap button.solid label { color: #08090a; font-size: 14px; font-weight: 600; }
+.yap button.solid:hover { background: #d9dade; }
+.yap button.quiet { background: none; border: 0; box-shadow: none; padding: 2px 0; min-height: 18px; }
+.yap button.quiet label { color: @muted; font-size: 13px; font-weight: 500; }
+.yap button.quiet:hover label { color: @ink; }
+.yap headerbar button.quiet { padding: 5px 9px; }
+.yap headerbar button.quiet label { color: @soft; }
+.yap button.delete { background: none; border: 0; box-shadow: none; padding: 4px; margin: 0 10px 8px 0; min-height: 16px; min-width: 16px; border-radius: 6px; opacity: 0; color: @muted; }
+.yap overlay:hover button.delete, .yap button.delete:focus { opacity: 1; }
+.yap button.delete:hover { background: @raised; color: @ink; }
+
+.yap progressbar { margin-top: 8px; }
+.yap progressbar trough { background: @line_strong; border: 0; min-height: 3px; border-radius: 2px; }
+.yap progressbar progress { background: @ink; border: 0; min-height: 3px; border-radius: 2px; }
+
+.yap scrollbar, .yap scrollbar trough { background: none; border: 0; box-shadow: none; }
+.yap scrollbar slider { background: rgba(255, 255, 255, .45); border: 2px solid transparent; min-width: 4px; border-radius: 9px; }
+.yap scrollbar slider:hover { background: rgba(255, 255, 255, .8); }
+.yap overshoot, .yap undershoot { background: none; box-shadow: none; }

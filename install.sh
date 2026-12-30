@@ -22,7 +22,7 @@ elif [[ -n "$here" && -f "$here/whisper_core.py" ]]; then
     if [[ "$here" != "$SRC" ]]; then
         mkdir -p "$SRC"
         cp -rf "$here"/{yap,install.sh,ui,extension} "$here"/*.py "$SRC"/
-        rm -f "$SRC/yap_setup.py"  # replaced by yap_settings.py
+        rm -f "$SRC/yap_setup.py" "$SRC"/ui/geist-*.woff2  # from older versions
     fi
 else
     command -v git >/dev/null || { echo "Install git first." >&2; exit 1; }
@@ -36,7 +36,6 @@ have_deps() {
 import cairo, gi, numpy, evdev
 gi.require_version("Gtk", "3.0")
 gi.require_version("Atspi", "2.0")
-gi.require_version("WebKit2", "4.1")
 PY
 }
 if have_deps; then
@@ -44,13 +43,13 @@ if have_deps; then
 else
 say "Installing system packages (sudo)"
 if command -v dnf >/dev/null; then
-    sudo dnf install -y python3-gobject python3-cairo gtk3 at-spi2-core webkit2gtk4.1 python3-numpy python3-evdev ydotool pulseaudio-utils
+    sudo dnf install -y python3-gobject python3-cairo gtk3 at-spi2-core python3-numpy python3-evdev ydotool pulseaudio-utils
 elif command -v apt-get >/dev/null; then
-    sudo apt-get install -y python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-atspi-2.0 gir1.2-webkit2-4.1 python3-numpy python3-evdev ydotool pulseaudio-utils
+    sudo apt-get install -y python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-atspi-2.0 python3-numpy python3-evdev ydotool pulseaudio-utils
 elif command -v pacman >/dev/null; then
-    sudo pacman -S --needed --noconfirm python-gobject python-cairo gtk3 at-spi2-core webkit2gtk-4.1 python-numpy python-evdev ydotool libpulse
+    sudo pacman -S --needed --noconfirm python-gobject python-cairo gtk3 at-spi2-core python-numpy python-evdev ydotool libpulse
 else
-    echo "Unknown distro: install PyGObject (GTK 3), WebKitGTK, numpy, evdev, ydotool and parecord yourself." >&2
+    echo "Unknown distro: install PyGObject (GTK 3), numpy, evdev, ydotool and parecord yourself." >&2
 fi
 fi
 
@@ -78,7 +77,7 @@ cat > ~/.local/share/applications/yap.desktop <<DESK
 Type=Application
 Name=yap
 GenericName=Dictation
-Comment=Hold Ctrl+Shift, talk, let go. Opens your history, dictionary and settings.
+Comment=Talk instead of typing
 Exec=$HOME/.local/bin/yap --setup
 Icon=$SRC/ui/icon.png
 Terminal=false
@@ -112,7 +111,6 @@ Description=yap push-to-talk dictation
 After=graphical-session.target ydotoold.service
 
 [Service]
-Environment=GDK_BACKEND=x11
 Environment=YDOTOOL_SOCKET=%t/.ydotool_socket
 ExecStart=$HOME/.local/bin/yap
 # Never swap yap out: a swapped-out app is slow to react to the first key press after a break.
@@ -134,10 +132,10 @@ systemctl --user daemon-reload
 systemctl --user enable ydotoold.service yap.service >/dev/null 2>&1
 
 if [[ "${NEED_RELOGIN:-0}" == 1 ]]; then
-    say "Done. Log out and back in once (new input group), then yap starts and asks for your settings."
+    say "Done. Log out and back in once (new input group); then yap starts."
 else
     systemctl --user restart ydotoold.service yap.service
     say "Done. yap is running: hold Ctrl+Shift, talk, let go."
 fi
-echo "    Open yap from the app menu for history, dictionary and settings. Offline voice and other extras are there too, off by default."
+echo "    Settings and history: open yap from the app menu."
 echo "    Logs:  journalctl --user -u yap -f"

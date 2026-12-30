@@ -4,445 +4,205 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>yap</title>
+<!-- The Windows/macOS window (Linux: yap_window.py, same look). It talks to the Api class in yap_settings.py. -->
 <style>
-/* Fonts are inlined by yap_settings.py (data URLs), so the page works offline. */
-@font-face { font-family: "Geist"; src: url(__GEIST__) format("woff2"); font-weight: 100 900; }
-@font-face { font-family: "Geist Mono"; src: url(__GEIST_MONO__) format("woff2"); font-weight: 100 900; }
-
+@font-face { font-family: "Geist"; src: url(__GEIST__) format("truetype"); font-weight: 100 900; }
 :root {
-  --bg: #08090a; --panel: #0f1012; --raised: #121316; --line: #1f2125; --line-strong: #2e3136;
-  --ink: #f4f4f5; --muted-ink: #b6b9bf; --muted: #797d85; --accent-soft: rgba(255, 255, 255, .07);
-  --err: #f87171; color-scheme: dark;
+  --bg: #08090a; --panel: #111215; --raised: #17181c; --line: #1f2125; --line-strong: #2e3136;
+  --ink: #f4f4f5; --soft: #b6b9bf; --muted: #868a92; --bad: #f87171; color-scheme: dark;
 }
 * { box-sizing: border-box; margin: 0; }
 html, body { background: var(--bg); color: var(--ink); height: 100%; }
-body {
-  font: 14px/1.5 "Geist", system-ui, sans-serif; letter-spacing: -.011em;
-  -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
-  -webkit-user-select: none; user-select: none; overflow-y: auto;
-}
-::selection { background: rgba(255, 255, 255, .22); }
-button, a, .opt { transition: color .18s ease, background-color .18s ease, border-color .18s ease, opacity .18s ease; }
-button { font: inherit; letter-spacing: inherit; cursor: pointer; }
-
-main { max-width: 540px; margin: 0 auto; padding: 0 32px 32px; opacity: 0; transition: opacity .12s ease-out; }
-body.ready main { opacity: 1; }
-html { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .55) transparent; }
-::-webkit-scrollbar { width: 4px; height: 4px; background: transparent; }
-::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .55); border-radius: 2px; }
-::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, .85); }
-::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
-
-header { position: sticky; top: 0; z-index: 2; display: flex; align-items: baseline; justify-content: space-between;
-  gap: 16px; padding: 22px 0 16px; background: var(--bg); border-bottom: 1px solid transparent;
-  transition: border-color .2s ease; }
-header.scrolled { border-bottom-color: var(--line); }
-h1 { font-size: 26px; font-weight: 600; letter-spacing: -.04em; line-height: 1; }
-
-section { margin-top: 22px; }
-.meta { font: 11px/1 "Geist Mono", ui-monospace, monospace; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
-.label { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
-.hint { color: var(--muted); font-size: 12.5px; margin-top: 8px; }
-a { color: var(--muted-ink); text-decoration: none; border-bottom: 1px solid var(--line-strong); cursor: pointer; }
-a:hover { color: var(--ink); border-color: var(--muted); }
-
-.field { display: flex; gap: 8px; }
-input, textarea {
-  width: 100%; font: inherit; color: var(--ink); background: var(--raised); border: 1px solid var(--line-strong);
-  border-radius: 8px; padding: 9px 12px; outline: none; -webkit-user-select: text; user-select: text;
-  transition: border-color .2s ease;
-}
-textarea { resize: none; height: 64px; line-height: 1.45; }
-input::placeholder, textarea::placeholder { color: #5b5e65; }
-input:focus, textarea:focus { border-color: #4a4e55; }
-.btn { flex-shrink: 0; border: 1px solid var(--line); background: transparent; border-radius: 8px; padding: 0 14px;
-  font-size: 13px; font-weight: 500; color: var(--muted-ink); }
-.btn:hover { border-color: var(--line-strong); color: var(--ink); }
-.status { font-size: 12.5px; margin-top: 8px; min-height: 18px; color: var(--muted); }
-.status.ok { color: var(--ink); } .status.err { color: var(--err); }
-
-.opts { display: grid; gap: 8px; }
-.opts.row { grid-template-columns: repeat(4, 1fr); gap: 6px; }
-.opts.two { grid-template-columns: repeat(2, 1fr); } .opts.three { grid-template-columns: repeat(3, 1fr); }
-.opt { position: relative; text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
-  padding: 12px 14px 12px 40px; color: var(--muted-ink); }
-.opt:hover { border-color: var(--line-strong); background: var(--raised); }
-.opt::before { content: ""; position: absolute; left: 14px; top: 15px; width: 14px; height: 14px; border-radius: 50%;
-  border: 1px solid var(--line-strong); }
-.opt.on { border-color: #4a4e55; background: var(--raised); color: var(--ink); }
-.opt.on::before { border-color: var(--ink); box-shadow: inset 0 0 0 3.5px var(--raised), inset 0 0 0 8px var(--ink); }
-.opt .t { font-weight: 500; font-size: 13.5px; }
-.opt .d { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
-.chip { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 7px 6px; font-size: 12.5px;
-  color: var(--muted-ink); text-align: center; }
-.chip:hover { border-color: var(--line-strong); color: var(--ink); }
-.chip.on { background: var(--ink); border-color: var(--ink); color: #08090a; font-weight: 550; }
-#custom { margin-top: 8px; }
-
-nav { display: flex; gap: 20px; }
-nav button { background: none; border: 0; padding: 2px 0; font-size: 13.5px; font-weight: 500; color: var(--muted); }
-button:focus { outline: none; } button:focus-visible { outline: 1.5px solid rgba(255, 255, 255, .45); outline-offset: 3px; }
-nav button:hover { color: var(--muted-ink); } nav button.on { color: var(--ink); }
-.solid { flex-shrink: 0; background: var(--ink); color: #08090a; border: 0; border-radius: 8px; padding: 9px 16px;
-  font-size: 13px; font-weight: 550; }
-.solid:hover { opacity: .85; } .solid:disabled { opacity: .35; cursor: default; }
+body { font: 14px/1.4 "Geist", system-ui, sans-serif; letter-spacing: -.011em; -webkit-font-smoothing: antialiased;
+  -webkit-user-select: none; user-select: none; overflow-x: hidden; }
+button { font: inherit; letter-spacing: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+:focus { outline: none; } :focus-visible { outline: 1.5px solid rgba(255, 255, 255, .4); outline-offset: 2px; }
+html { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .45) transparent; }
 .hidden { display: none !important; }
-.link { background: none; border: 0; padding: 0; font-size: 12.5px; color: var(--muted); }
-.link:hover { color: var(--ink); }
-.empty { text-align: center; color: var(--muted); padding: 84px 24px; }
-.empty b { display: block; color: var(--ink); font-size: 15px; font-weight: 550; letter-spacing: -.02em; margin-bottom: 4px; }
-.day { margin: 26px 0 4px; }
-.item { display: flex; gap: 16px; align-items: flex-start; padding: 13px 0; border-bottom: 1px solid var(--line); }
-.item:last-child { border-bottom: 0; }
-.item .body { flex: 1; min-width: 0; }
-.item .text { white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text;
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
-.item.open .text { -webkit-line-clamp: none; }
-.item .when { color: var(--muted); font-size: 12px; margin-top: 4px; }
-.item .acts { display: flex; gap: 14px; opacity: 0; transition: opacity .15s ease; padding-top: 2px; }
-.item:hover .acts, .item:focus-within .acts { opacity: 1; }
-.foot { display: flex; justify-content: space-between; margin-top: 24px; color: var(--muted); font-size: 12.5px; }
-.word b { font-weight: 550; } .word .from { color: var(--muted); margin-left: 8px; }
-.extra { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
-.extra .link { flex-shrink: 0; }
-.bar { height: 3px; border-radius: 2px; background: var(--line-strong); margin-top: 12px; overflow: hidden; }
-.bar i { display: block; height: 100%; width: 0; background: var(--ink); transition: width .3s ease; }
+
+header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 20px; background: var(--bg); }
+h1 { flex: 1; font-size: 15px; font-weight: 600; } h1.mark { font-size: 22px; font-weight: 700; letter-spacing: -.04em; }
+#back { margin-left: -8px; padding: 6px 8px; border-radius: 8px; color: var(--muted); }
+#back:hover { background: var(--raised); color: var(--ink); }
+main { padding: 4px 20px 24px; display: grid; gap: 16px; }
+.lead { color: var(--soft); font-size: 13.5px; }
+.under { color: var(--muted); font-size: 12.5px; padding: 0 4px; margin-top: 10px; }
+.big { font-size: 26px; font-weight: 600; letter-spacing: -.03em; margin-top: 48px; }
+
+.try { display: flex; align-items: center; gap: 12px; background: var(--panel); border: 1px solid var(--line-strong); border-radius: 26px; padding: 13px 22px; }
+.try textarea { flex: 1; resize: none; border: 0; background: none; color: var(--ink); font: 500 15px/21px "Geist", system-ui, sans-serif; height: 21px; max-height: 126px; padding: 0; }
+.try textarea::placeholder { color: var(--ink); } .try textarea:focus { outline: none; }
+.wave { display: flex; align-items: center; gap: 3px; } .wave i { width: 3px; border-radius: 2px; background: var(--ink); }
+
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.row { display: flex; align-items: center; gap: 16px; width: 100%; padding: 11px 16px; text-align: left; cursor: pointer; }
+.row + .row { border-top: 1px solid var(--line); } .row:hover { background: rgba(255, 255, 255, .025); }
+.row > span:first-child { flex: 1; min-width: 0; }
+.row b { display: block; font-weight: 500; } .row small { display: block; font-size: 12.5px; color: var(--muted); margin-top: 1px; }
+.row .value { color: var(--muted); font-size: 13px; } .row .value::after { content: "›"; font-size: 17px; line-height: 1; margin-left: 9px; }
+.switch { flex-shrink: 0; width: 46px; height: 24px; border-radius: 99px; background: #2a2c31; position: relative; transition: background .14s ease; }
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #9b9ea6; transition: transform .14s ease; }
+[aria-checked=true] .switch { background: var(--ink); } [aria-checked=true] .switch::after { background: var(--bg); transform: translateX(22px); }
+
+input { width: 100%; font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line-strong); border-radius: 10px; height: 40px; padding: 0 14px; -webkit-user-select: text; user-select: text; }
+input::placeholder { color: #6d7179; } input:focus { border-color: #565a63; outline: none; }
+.solid { background: var(--ink); color: var(--bg); font-weight: 600; border-radius: 10px; height: 40px; padding: 0 16px; flex-shrink: 0; } .solid:hover { background: #d9dade; }
+.quiet { color: var(--muted); font-size: 13px; font-weight: 500; } .quiet:hover { color: var(--ink); }
+.fields { display: flex; gap: 8px; } .links { display: flex; gap: 20px; }
+.status { color: var(--muted); font-size: 12.5px; min-height: 18px; } .status.bad { color: var(--bad); }
+.said { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
+.row .delete { color: var(--muted); opacity: 0; padding: 4px 6px; } .row:hover .delete, .delete:focus-visible { opacity: 1; } .delete:hover { color: var(--ink); }
+.empty { text-align: center; color: var(--muted); padding: 72px 0; } .center { justify-self: center; }
 </style>
 </head>
 <body>
-<main>
-  <header id="top">
-    <h1>yap</h1>
-    <nav id="tabs">
-      <button data-tab="history">History</button>
-      <button data-tab="dictionary">Dictionary</button>
-      <button data-tab="settings">Settings</button>
-    </nav>
-  </header>
+<header>
+  <button id="back" class="hidden" aria-label="Back">‹</button>
+  <h1 id="title"></h1>
+  <button id="to-history" class="quiet" style="color:var(--soft)">History</button>
+</header>
 
-  <div data-page="history" class="hidden">
-    <input id="search" placeholder="Search what you've said" spellcheck="false">
-    <div id="list"></div>
-    <div class="foot" id="history-foot"><span>Only stored on this computer</span><button class="link" id="clear">Clear all</button></div>
+<main data-page="welcome" class="hidden">
+  <div class="big">Talk instead of typing</div>
+  <p class="lead">yap uses Groq to turn your voice into text. It's free and needs no card: sign in, create a key, and paste it here.</p>
+  <button class="solid get-key">Get a free key</button>
+  <div><input class="key" type="password" placeholder="Paste your key"><p class="status" style="margin-top:8px"></p></div>
+</main>
+
+<main data-page="home" class="hidden">
+  <div>
+    <div class="try"><span class="wave"><i style="height:8px"></i><i style="height:13px"></i><i style="height:16px"></i><i style="height:11px"></i><i style="height:7px"></i></span>
+      <textarea id="try" rows="1" placeholder="Hold Ctrl + Shift and talk" spellcheck="false"></textarea></div>
+    <p class="under">Let go, and the text appears where your cursor is.</p>
   </div>
-
-  <div data-page="dictionary" class="hidden">
-    <div class="field">
-      <input id="word" placeholder="Word or name" spellcheck="false">
-      <input id="sounds" placeholder="Often heard as (optional)" spellcheck="false">
-      <button class="solid" id="add">Add</button>
-    </div>
-    <div class="hint">yap spells these your way. If it keeps hearing "grok, grock" instead of Groq, add both.</div>
-    <div id="words" style="margin-top:14px"></div>
+  <div class="card">
+    <button class="row" role="switch" data-set="tidy"><span><b>Tidy up</b><small>Removes um and uh, fixes slips, makes lists</small></span><span class="switch"></span></button>
+    <button class="row" role="switch" data-set="casual"><span><b>Casual speech</b><small>Keeps slang and Hinglish the way you say it</small></span><span class="switch"></span></button>
+    <button class="row" role="switch" data-set="clipboard"><span><b>Copy to clipboard</b><small>Every dictation, as well as typing it</small></span><span class="switch"></span></button>
   </div>
-
-  <div data-page="settings" class="hidden">
-    <section id="key-sec" style="margin-top:0">
-      <div class="label"><span class="meta">Groq API key</span><a data-url="https://console.groq.com/keys">Get a free key</a></div>
-      <div class="field">
-        <input id="key" type="password" placeholder="gsk_…" spellcheck="false" autocomplete="off">
-        <button class="btn" id="test">Test</button>
-      </div>
-      <div class="status" id="key-status">Free, no card needed. Sign in, create a key, paste it here.</div>
-    </section>
-
-    <section>
-      <div class="label"><span class="meta">How you talk</span></div>
-      <div class="opts row" data-group="style">
-        <button class="chip" data-v="plain">English</button>
-        <button class="chip" data-v="casual">Slang</button>
-        <button class="chip" data-v="hinglish">Hinglish</button>
-        <button class="chip" data-v="custom">Custom</button>
-      </div>
-      <textarea id="custom" class="hidden" placeholder="A sentence or two the way you talk, e.g. Nah bro, ngl that's lowkey mid, fr."></textarea>
-      <div class="hint" id="style-hint"></div>
-    </section>
-
-    <section id="clean-sec">
-      <div class="label"><span class="meta">Clean-up</span></div>
-      <div class="opts row three" data-group="clean">
-        <button class="chip" data-v="smart">Smart</button>
-        <button class="chip" data-v="light">Light</button>
-        <button class="chip" data-v="off">Off</button>
-      </div>
-      <div class="hint" id="clean-hint"></div>
-    </section>
-
-    <section>
-      <div class="label"><span class="meta">What you talk about</span><span class="meta" style="opacity:.6">Optional</span></div>
-      <input id="context" placeholder="e.g. college applications, Python, cricket" spellcheck="false">
-    </section>
-
-    <section id="voice-sec" class="hidden">
-      <div class="label"><span class="meta">Voice on this computer</span><span class="meta" style="opacity:.6">Optional</span></div>
-      <div class="opts row two" data-group="voice">
-        <button class="chip" data-v="off">Off</button>
-        <button class="chip" data-v="on">On</button>
-      </div>
-      <div class="extra"><div class="hint" id="voice-hint"></div><button class="link" id="voice-btn"></button></div>
-      <div class="bar hidden" id="voice-bar"><i></i></div>
-    </section>
-
-    <section id="engine-sec" class="hidden">
-      <div class="label"><span class="meta">Where your voice is transcribed</span></div>
-      <div class="opts row two" data-group="mode">
-        <button class="chip" data-v="online">Automatic</button>
-        <button class="chip" data-v="offline">Only on this computer</button>
-      </div>
-      <div class="hint" id="mode-hint"></div>
-    </section>
-
-    <section id="back-sec" class="hidden">
-      <div class="label"><span class="meta">Return text to where you started</span><span class="meta" style="opacity:.6">Optional</span></div>
-      <div class="opts row two" data-group="back">
-        <button class="chip" data-v="off">Off</button>
-        <button class="chip" data-v="on">On</button>
-      </div>
-      <div class="hint" id="back-hint"></div>
-    </section>
-
-    <section id="hotkey-sec" class="hidden">
-      <div class="label"><span class="meta">Hold to talk</span></div>
-      <div class="opts row" data-group="hotkey">
-        <button class="chip" data-v="ctrl+shift">Ctrl + Shift</button>
-        <button class="chip" data-v="ctrl+alt">Ctrl + Alt</button>
-        <button class="chip" data-v="ctrl+super">Ctrl + Super</button>
-        <button class="chip" data-v="right ctrl">Right Ctrl</button>
-      </div>
-      <div class="hint">Press Esc while talking to cancel.</div>
-    </section>
-
-    <section>
-      <div class="label"><span class="meta">Also copy to clipboard</span></div>
-      <div class="opts row two" data-group="clip">
-        <button class="chip" data-v="off">Off</button>
-        <button class="chip" data-v="on">On</button>
-      </div>
-    </section>
-
-    <section>
-      <div class="label"><span class="meta">Keep history</span></div>
-      <div class="opts row two" data-group="history">
-        <button class="chip" data-v="off">Off</button>
-        <button class="chip" data-v="on">On</button>
-      </div>
-      <div class="hint">Saved only on this computer. Switching it off keeps what's already there.</div>
-    </section>
-
-    <div class="foot"><span id="version"></span><span id="saved"></span></div>
-    <button class="solid hidden" id="done" style="width:100%;margin-top:18px;padding:11px" disabled>Start using yap</button>
+  <div class="card">
+    <button class="row" data-go="names"><span><b>Names</b></span><span class="value" id="names-value"></span></button>
+    <button class="row" data-go="groq"><span><b>Groq</b></span><span class="value" id="groq-value"></span></button>
   </div>
+  <p class="under" id="version" style="margin-top:0"></p>
+</main>
+
+<main data-page="history" class="hidden">
+  <input id="search" placeholder="Search">
+  <div id="list"></div>
+  <div class="card"><button class="row" role="switch" data-set="history"><span><b>Save history</b><small>Only on this computer</small></span><span class="switch"></span></button></div>
+  <button class="quiet center" id="clear">Clear all</button>
+</main>
+
+<main data-page="names" class="hidden">
+  <p class="lead">Names and words yap should spell your way.</p>
+  <form class="fields" id="add"><input id="word" placeholder="Name or word"><input id="heard" placeholder="Often heard as"><button class="solid">Add</button></form>
+  <div id="names"></div>
+</main>
+
+<main data-page="groq" class="hidden">
+  <p class="lead">Your voice is sent to Groq to be turned into text, free for about 200 dictations a day.</p>
+  <div><input class="key" type="password" placeholder="Paste a new key"><p class="status" style="margin-top:8px"></p></div>
+  <div class="links"><button class="quiet get-key">Get a free key</button><button class="quiet" id="remove-key">Remove key</button></div>
 </main>
 
 <script>
-// Bridge: pywebview (Windows/macOS) or WebKitGTK message handler (Linux).
-let seq = 0; const pending = {};
-window.__reply = (id, value) => { pending[id](value); delete pending[id]; };
-function call(method, ...args) {
-  if (window.pywebview) return window.pywebview.api[method](...args);
-  return new Promise(res => { const id = ++seq; pending[id] = res;
-    window.webkit.messageHandlers.yap.postMessage(JSON.stringify({ id, method, args })); });
+const $ = s => document.querySelector(s), all = s => [...document.querySelectorAll(s)];
+const api = (name, ...args) => window.pywebview.api[name](...args);
+const TITLES = { history: "History", names: "Names", groq: "Groq" };
+let state = {}, entries = [], shown = 40, page = "";
+
+function make(tag, props = {}, ...children) {
+  const e = Object.assign(document.createElement(tag), props); e.append(...children); return e;
 }
-
-const $ = s => document.querySelector(s);
-function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
-const STYLE_HINT = {
-  plain: "Standard spelling and punctuation.",
-  casual: "Keeps words like nah, ngl, gonna and fr as you said them.",
-  hinglish: "Hindi and English mixed, written in Roman script. Needs internet.",
-  custom: "yap copies the style of your example.",
-};
-const CLEAN_HINT = {
-  smart: "Applies corrections, makes lists, formats times and emails.",
-  light: "Only removes um, uh and repeated words.",
-  off: "Exactly what you said.",
-};
-const state = {};
-let words = [], items = [], loaded = false;
-
-/* ---------- tabs ---------- */
-function show(tab) {
-  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
-  document.querySelectorAll("[data-page]").forEach(p => p.classList.toggle("hidden", p.dataset.page !== tab));
+async function go(name) {
+  if (name === "history") { entries = await api("history"); shown = 40; $("#search").value = ""; drawHistory(); }
+  page = name;
+  all("main").forEach(m => m.classList.toggle("hidden", m.dataset.page !== name));
+  $("#title").textContent = TITLES[name] || "yap"; $("#title").classList.toggle("mark", !TITLES[name]);
+  $("#back").classList.toggle("hidden", !TITLES[name]); $("#to-history").classList.toggle("hidden", name !== "home");
   scrollTo(0, 0);
-  if (tab === "history") loadHistory();
+  // Somewhere harmless for text to land: a dictated space would flip a focused switch.
+  (document.querySelector(`[data-page=${name}] :is(input, textarea)`) || $("#back")).focus();
 }
-document.querySelectorAll("nav button").forEach(b => b.onclick = () => show(b.dataset.tab));
+async function refresh() {
+  state = await api("state");
+  all("[data-set]").forEach(b => b.setAttribute("aria-checked", !!state[b.dataset.set]));
+  $("#names-value").textContent = state.words.length || "None yet";
+  $("#groq-value").textContent = state.key ? "Connected" : "Not connected";
+  $("#remove-key").classList.toggle("hidden", !state.key);
+  $("#version").textContent = "yap " + state.version;
+  drawNames();
+}
+async function set(name, value) { await api("set", name, value); await refresh(); }
 
-/* ---------- history ---------- */
-async function loadHistory() { items = await call("history"); drawHistory(); }
-function dayName(d) {
-  const today = new Date(); const days = Math.round((new Date(today.toDateString()) - new Date(d.toDateString())) / 864e5);
-  return days === 0 ? "Today" : days === 1 ? "Yesterday" : d.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+all("[data-set]").forEach(b => b.onclick = () => set(b.dataset.set, b.getAttribute("aria-checked") !== "true"));
+all("[data-go]").forEach(b => b.onclick = () => go(b.dataset.go));
+all(".get-key").forEach(b => b.onclick = () => api("open_keys_page"));
+$("#back").onclick = () => go("home"); $("#to-history").onclick = () => go("history");
+addEventListener("keydown", e => { if (e.key === "Escape" && TITLES[page]) go("home"); });
+$("#try").oninput = e => { e.target.style.height = "21px"; e.target.style.height = e.target.scrollHeight + "px"; };
+$("#remove-key").onclick = async () => { await set("key", ""); go("welcome"); };
+
+// Paste a key: it's checked and saved without another click.
+all(".key").forEach(field => {
+  const status = field.nextElementSibling, say = (t, bad) => { status.textContent = t; status.classList.toggle("bad", !!bad); };
+  const check = async key => {
+    say("Checking…");
+    const problem = await api("check_key", key);
+    if (field.value.trim() !== key) return;
+    if (problem) return say(problem, true);
+    field.value = ""; await set("key", key);
+    if (page === "welcome") { say(""); go("home"); } else say("Saved.");
+  };
+  field.oninput = () => { const k = field.value.trim(); if (/^gsk_\w{40,}$/.test(k)) check(k); };
+  field.onkeydown = e => { if (e.key === "Enter") check(field.value.trim()); };
+});
+
+$("#add").onsubmit = async e => {
+  e.preventDefault();
+  const word = $("#word").value.trim(), sounds = $("#heard").value.trim(); if (!word) return;
+  await set("words", [{ word, sounds }, ...state.words.filter(w => w.word.toLowerCase() !== word.toLowerCase())]);
+  $("#word").value = $("#heard").value = ""; $("#word").focus();
+};
+function drawNames() {
+  const rows = state.words.map(w => make("div", { className: "row", style: "cursor:default" },
+    make("span", {}, make("b", { textContent: w.word }), make("small", { textContent: w.sounds ? "heard as " + w.sounds : "" })),
+    make("button", { className: "quiet", textContent: "Remove", onclick: () => set("words", state.words.filter(x => x.word !== w.word)) })));
+  $("#names").replaceChildren(...(rows.length ? [make("div", { className: "card" }, ...rows)] : []));
 }
-function copy(text) {
-  const t = el("textarea"); t.value = text; t.style.cssText = "position:fixed;opacity:0"; document.body.append(t);
-  t.select(); document.execCommand("copy"); t.remove();
+
+function when(t) {
+  const d = new Date(t * 1000), days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5);
+  const clock = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return days === 0 ? clock : (days === 1 ? "Yesterday" : d.toLocaleDateString([], { day: "numeric", month: "short" })) + ", " + clock;
 }
 function drawHistory() {
-  const q = $("#search").value.trim().toLowerCase(), list = $("#list"); list.replaceChildren();
-  const found = items.filter(i => !q || i.text.toLowerCase().includes(q));
-  $("#search").classList.toggle("hidden", !items.length); $("#history-foot").classList.toggle("hidden", !items.length);
-  if (!found.length) {
-    const e = el("div", "empty"); e.append(el("b", "", items.length ? "Nothing found" : "Nothing here yet"),
-      items.length ? "Try another word." : `Hold ${state.keys || "Ctrl + Shift"}, talk, let go.`); list.append(e); return;
-  }
-  let day = "";
-  for (const i of found) {
-    const d = new Date(i.t * 1000), name = dayName(d);
-    if (name !== day) { day = name; list.append(el("div", "meta day", name)); }
-    const row = el("div", "item"), body = el("div", "body"), acts = el("div", "acts");
-    const time = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-    body.append(el("div", "text", i.text), el("div", "when", i.app ? `${time} · ${i.app}` : time));
-    body.onclick = () => { if (!String(getSelection())) row.classList.toggle("open"); };
-    const c = el("button", "link", "Copy"), x = el("button", "link", "Delete");
-    c.onclick = () => { copy(i.text); c.textContent = "Copied"; setTimeout(() => c.textContent = "Copy", 1200); };
-    x.onclick = async () => { await call("delete_history", i.t); items = items.filter(o => o !== i); drawHistory(); };
-    acts.append(c, x); row.append(body, acts); list.append(row);
-  }
+  const find = $("#search").value.trim().toLowerCase(), found = entries.filter(e => e.text.toLowerCase().includes(find));
+  const rows = found.slice(0, shown).map(e => {
+    const small = make("small", { textContent: when(e.t) });
+    return make("div", { className: "row", title: "Click to copy", onclick: async () => {
+      await navigator.clipboard.writeText(e.text); small.textContent = "Copied"; setTimeout(() => small.textContent = when(e.t), 1200);
+    } }, make("span", {}, make("span", { className: "said", textContent: e.text }), small),
+      make("button", { className: "delete", textContent: "✕", ariaLabel: "Delete", onclick: async ev => {
+        ev.stopPropagation(); await api("delete_history", e.t); entries = entries.filter(x => x !== e); drawHistory(); } }));
+  });
+  $("#list").replaceChildren(rows.length ? make("div", { className: "card" }, ...rows)
+    : make("div", { className: "empty", textContent: find ? "Nothing found" : "Nothing here yet" }));
+  if (found.length > shown) $("#list").append(make("button", { className: "quiet", textContent: "Show older",
+    style: "display:block;margin:12px auto 0", onclick: () => { shown += 40; drawHistory(); } }));
+  $("#search").classList.toggle("hidden", !entries.length); $("#clear").classList.toggle("hidden", !entries.length);
 }
 $("#search").oninput = drawHistory;
-$("#clear").onclick = async () => {
-  const b = $("#clear");
-  if (b.dataset.sure) { await call("delete_history"); items = []; drawHistory(); }
-  b.dataset.sure = b.dataset.sure ? "" : "1"; b.textContent = b.dataset.sure ? "Delete everything?" : "Clear all";
-  setTimeout(() => { b.dataset.sure = ""; b.textContent = "Clear all"; }, 3000);
+$("#clear").onclick = async e => {  // a second click confirms: this can't be undone
+  if (e.target.textContent === "Clear all") {
+    e.target.textContent = "Click again to delete everything"; setTimeout(() => e.target.textContent = "Clear all", 4000); return;
+  }
+  await api("delete_history"); e.target.textContent = "Clear all"; entries = []; drawHistory();
 };
 
-/* ---------- dictionary ---------- */
-function drawWords() {
-  const box = $("#words"); box.replaceChildren();
-  if (!words.length) { const e = el("div", "empty"); e.append(el("b", "", "No words yet"), "Names, brands and jargon yap should get right."); box.append(e); }
-  words.forEach((w, n) => {
-    const row = el("div", "item word"), body = el("div", "body"), acts = el("div", "acts"), x = el("button", "link", "Remove");
-    body.append(el("b", "", w.word)); if (w.sounds) body.append(el("span", "from", "heard as " + w.sounds));
-    x.onclick = () => { words.splice(n, 1); save({ dictionary: words }); drawWords(); };
-    acts.append(x); row.append(body, acts); box.append(row);
-  });
-}
-function addWord() {
-  const word = $("#word").value.trim(), sounds = $("#sounds").value.trim();
-  if (!word) { $("#word").focus(); return; }
-  words = [{ word, sounds }, ...words.filter(w => w.word.toLowerCase() !== word.toLowerCase())];
-  $("#word").value = $("#sounds").value = ""; $("#word").focus(); save({ dictionary: words }); drawWords();
-}
-$("#add").onclick = addWord;
-for (const id of ["#word", "#sounds"]) $(id).onkeydown = e => { if (e.key === "Enter") addWord(); };
-
-/* ---------- settings: every change is saved right away ---------- */
-let savedTimer;
-async function save(change) {
-  if (!loaded) return;
-  await call("save", change);
-  $("#saved").textContent = "Saved"; clearTimeout(savedTimer); savedTimer = setTimeout(() => $("#saved").textContent = "", 1500);
-}
-function modeHint() {
-  const off = state.mode === "offline", v = state.voice === "on" && state.download === "ready";
-  $("#mode-hint").textContent = off ? "Audio never leaves this computer. No Smart clean-up."
-    : v ? "Groq and this computer race, and the first good answer wins." : "Uses Groq.";
-}
-function pick(group, v) {
-  state[group] = v;
-  document.querySelectorAll(`[data-group="${group}"] > button`).forEach(b => b.classList.toggle("on", b.dataset.v === v));
-  if (group === "style") { $("#custom").classList.toggle("hidden", v !== "custom"); $("#style-hint").textContent = STYLE_HINT[v]; }
-  if (group === "clean") $("#clean-hint").textContent = CLEAN_HINT[v];
-  if (group === "hotkey") state.keys = $(`[data-group="hotkey"] [data-v="${v}"]`).textContent;
-  if (group === "mode") { modeHint(); const off = v === "offline";
-    $("#key-sec").style.opacity = $("#clean-sec").style.opacity = off ? .4 : 1; }
-  if (group === "voice") { switchVoice(v); return; }
-  if (group === "back") { switchBack(v); return; }
-  if (group === "style") save({ style: v, custom: $("#custom").value.trim() }); else save({ [group]: v });
-}
-document.querySelectorAll("[data-group]").forEach(g =>
-  g.querySelectorAll("button").forEach(b => b.onclick = () => pick(g.dataset.group, b.dataset.v)));
-document.querySelectorAll("a[data-url]").forEach(a => a.onclick = () => call("open_url", a.dataset.url));
-let typing;
-function onType(id, fn) { $(id).oninput = () => { clearTimeout(typing); typing = setTimeout(fn, 500); }; $(id).onchange = () => { clearTimeout(typing); fn(); }; }
-onType("#context", () => save({ context: $("#context").value.trim() }));
-onType("#custom", () => save({ style: "custom", custom: $("#custom").value.trim() }));
-
-function status(text, cls) { const s = $("#key-status"); s.textContent = text; s.className = "status " + (cls || ""); }
-let checked = "";
-async function testKey() {
-  const key = $("#key").value.trim();
-  if (key === checked) return;
-  checked = key;
-  if (!key) { status("Paste your key first."); save({ key }); return; }
-  status("Checking…");
-  const err = await call("test_key", key);
-  if (key !== $("#key").value.trim()) return;
-  err ? status(err, "err") : status("✓ Key works", "ok");
-  if (!/rejected/i.test(err || "")) { save({ key }); $("#done").disabled = false; }  // offline: keep it anyway
-}
-onType("#key", testKey);
-$("#test").onclick = () => { checked = null; testKey(); };
-$("#done").onclick = () => call("close");
-
-/* ---------- optional extras ---------- */
-let polling;
-function drawVoice(p) {
-  state.download = p.state;
-  const on = state.voice === "on", what = "Works offline and shows your words while you talk.";
-  $("#voice-hint").textContent =
-    p.state === "downloading" ? `Downloading… ${p.percent}%. You can keep using yap.`
-    : p.state === "error" && on ? p.error
-    : p.state === "ready" ? (on ? `${what} Uses about 800 MB of memory while you dictate.` : `${what} Already downloaded.`)
-    : on ? "The download stopped. It continues where it left off." : `${what} Turning it on downloads 510 MB.`;
-  const b = $("#voice-btn");
-  b.textContent = p.state === "downloading" ? "" : on ? { none: "Continue", error: "Try again" }[p.state] || "" : p.state === "ready" ? "Remove download" : "";
-  b.classList.toggle("hidden", !b.textContent);
-  $("#voice-bar").classList.toggle("hidden", p.state !== "downloading"); $("#voice-bar i").style.width = p.percent + "%";
-  $("#engine-sec").classList.toggle("hidden", !(on && p.state === "ready") && state.mode !== "offline");
-  if (on && p.state === "ready") $("#done").disabled = false;
-  modeHint(); clearTimeout(polling);
-  if (p.state === "downloading") polling = setTimeout(async () => drawVoice(await call("voice_state")), 700);
-}
-async function switchVoice(v) {
-  if (!loaded) return;
-  const toGroq = v === "off" && state.mode === "offline" && !state.offline_option;  // nothing left to transcribe with here
-  if (toGroq) pick("mode", "online");
-  await save(toGroq ? { voice: v, mode: "online" } : { voice: v });
-  let p = await call("voice_state");
-  if (v === "on" && p.state !== "ready") p = { state: "downloading", percent: p.percent || 0 };  // it is just starting
-  drawVoice(p);
-  if (toGroq) $("#voice-hint").textContent = "Off. Your voice is now transcribed by Groq.";
-}
-$("#voice-btn").onclick = async () => state.voice === "on" ? switchVoice("on") : drawVoice(await call("voice_remove"));
-
-function drawBack(s) {
-  $("#back-hint").textContent = {
-    off: "Switch tabs or windows while you talk, and the text still lands where you began. Adds a small GNOME extension and turns on GNOME's accessibility setting.",
-    waiting: "On. Works fully the next time you log in.",
-    ready: "On. Switch tabs or windows while you talk, and the text still lands where you began.",
-  }[s];
-}
-async function switchBack(v) {
-  if (!loaded) return;
-  await save({ back: v }); drawBack(await call("back_state"));
-}
-
-addEventListener("scroll", () => $("#top").classList.toggle("scrolled", scrollY > 4), { passive: true });
-document.addEventListener("keydown", e => { if (e.key === "Escape") call("close"); });
-addEventListener("focus", () => { if (loaded && !$('[data-page="history"]').classList.contains("hidden")) loadHistory(); });
-
-async function init() {
-  const s = await call("state");
-  $("#key").value = checked = s.key; $("#context").value = s.context; $("#custom").value = s.custom;
-  $("#version").textContent = "yap " + s.version;
-  words = s.dictionary; state.offline_option = s.offline_option;
-  for (const g of ["mode", "style", "clean", "clip", "history", "hotkey", "voice", "back"]) pick(g, s[g]);
-  if (s.linux) $("#hotkey-sec").classList.remove("hidden");
-  if (s.voice_state) { $("#voice-sec").classList.remove("hidden"); drawVoice(s.voice_state); }
-  else if (s.offline_option) $("#engine-sec").classList.remove("hidden");
-  if (s.back_state) { $("#back-sec").classList.remove("hidden"); drawBack(s.back_state); }
-  drawWords(); loaded = true;
-  if (s.first_run) { $("#done").classList.remove("hidden"); show("settings"); $("#key").focus(); }
-  else { items = await call("history"); show("history"); }
-  document.body.classList.add("ready");  // fade the filled-in window in
-  call("ready");
-}
-if (window.pywebview) init(); else window.addEventListener("pywebviewready", init);
-window.__start = init;  // called by the Linux host once the page has loaded
+async function init() { await refresh(); await go(state.needs_setup ? "welcome" : "home"); await document.fonts.ready; api("ready"); }
+if (window.pywebview?.api) init(); else addEventListener("pywebviewready", init);
 </script>
 </body>
 </html>
