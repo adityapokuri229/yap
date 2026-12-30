@@ -21,7 +21,7 @@ if [[ -n "$here" && -f "$here/whisper_core.py" && -d "$here/.git" ]]; then
 elif [[ -n "$here" && -f "$here/whisper_core.py" ]]; then
     if [[ "$here" != "$SRC" ]]; then
         mkdir -p "$SRC"
-        cp -rf "$here"/{yap,whisper_core.py,yap_settings.py,updater.py,install.sh,ui} "$SRC"/
+        cp -rf "$here"/{yap,install.sh,ui,extension} "$here"/*.py "$SRC"/
         rm -f "$SRC/yap_setup.py"  # replaced by yap_settings.py
     fi
 else
@@ -33,8 +33,9 @@ cd "$SRC"
 have_deps() {
     command -v ydotool >/dev/null && command -v ydotoold >/dev/null && command -v parecord >/dev/null &&
     python3 - <<'PY' 2>/dev/null
-import gi, numpy, evdev
+import cairo, gi, numpy, evdev
 gi.require_version("Gtk", "3.0")
+gi.require_version("Atspi", "2.0")
 gi.require_version("WebKit2", "4.1")
 PY
 }
@@ -43,11 +44,11 @@ if have_deps; then
 else
 say "Installing system packages (sudo)"
 if command -v dnf >/dev/null; then
-    sudo dnf install -y python3-gobject gtk3 webkit2gtk4.1 python3-numpy python3-evdev ydotool pulseaudio-utils
+    sudo dnf install -y python3-gobject python3-cairo gtk3 at-spi2-core webkit2gtk4.1 python3-numpy python3-evdev ydotool pulseaudio-utils
 elif command -v apt-get >/dev/null; then
-    sudo apt-get install -y python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1 python3-numpy python3-evdev ydotool pulseaudio-utils
+    sudo apt-get install -y python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-atspi-2.0 gir1.2-webkit2-4.1 python3-numpy python3-evdev ydotool pulseaudio-utils
 elif command -v pacman >/dev/null; then
-    sudo pacman -S --needed --noconfirm python-gobject gtk3 webkit2gtk-4.1 python-numpy python-evdev ydotool libpulse
+    sudo pacman -S --needed --noconfirm python-gobject python-cairo gtk3 at-spi2-core webkit2gtk-4.1 python-numpy python-evdev ydotool libpulse
 else
     echo "Unknown distro: install PyGObject (GTK 3), WebKitGTK, numpy, evdev, ydotool and parecord yourself." >&2
 fi
@@ -77,12 +78,12 @@ cat > ~/.local/share/applications/yap.desktop <<DESK
 Type=Application
 Name=yap
 GenericName=Dictation
-Comment=Hold Ctrl+Shift, talk, let go. Opens yap's settings.
+Comment=Hold Ctrl+Shift, talk, let go. Opens your history, dictionary and settings.
 Exec=$HOME/.local/bin/yap --setup
 Icon=$SRC/ui/icon.png
 Terminal=false
 Categories=Utility;Accessibility;
-Keywords=dictation;voice;speech;whisper;settings;
+Keywords=dictation;voice;speech;whisper;history;settings;
 StartupWMClass=yap
 StartupNotify=true
 DESK
@@ -114,7 +115,7 @@ After=graphical-session.target ydotoold.service
 Environment=GDK_BACKEND=x11
 Environment=YDOTOOL_SOCKET=%t/.ydotool_socket
 ExecStart=$HOME/.local/bin/yap
-# Never swap yap out (~50 MB): a swapped-out app is slow to react to the first key press after a break.
+# Never swap yap out: a swapped-out app is slow to react to the first key press after a break.
 MemorySwapMax=0
 Restart=on-failure
 RestartSec=2
@@ -137,6 +138,9 @@ if [[ "${NEED_RELOGIN:-0}" == 1 ]]; then
 else
     systemctl --user restart ydotoold.service yap.service
     say "Done. yap is running: hold Ctrl+Shift, talk, let go."
+    if [[ "${XDG_CURRENT_DESKTOP:-}" == *GNOME* ]]; then
+        echo "    Log out and back in once, so GNOME loads yap's extension (text then returns to where you started)."
+    fi
 fi
-echo "    Settings:  open yap from the app menu (or yap --setup)        Logs:  journalctl --user -u yap -f"
-echo "    Offline fallback (optional): see https://github.com/adityapokuri229/yap/blob/main/docs/INSTALL.md#offline-mode"
+echo "    Open yap from the app menu for history, dictionary, settings and the offline voice model."
+echo "    Logs:  journalctl --user -u yap -f"

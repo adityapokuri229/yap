@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""yap settings window: ui/settings.html in a native window.
+"""The yap window (history, dictionary, settings): ui/settings.html in a native window.
 
 Linux uses the system WebKitGTK through PyGObject (already needed by the app); Windows and
 macOS use pywebview (the system WebView2 / WKWebView). No browser engine is bundled.
@@ -21,11 +21,11 @@ import whisper_core as core  # noqa: E402
 UI = os.path.join(HERE, "ui")
 STYLES = {
     "plain": "",
-    "casual": "Casual texting. Nah, ngl that's lowkey mid, fr. Yeah, I'm gonna dip lol.",
+    "casual": core.CASUAL_HINT,
     "hinglish": core.HINGLISH_HINT,
 }
 CLEANUP = {"smart": (True, True), "light": (True, False), "off": (False, False)}
-SIZE = (500, 620)
+SIZE = (560, 660)
 
 
 def _font(name):
@@ -44,7 +44,7 @@ class Api:
 
     def __init__(self, cfg, offline_option, close, show=lambda: None):
         self.cfg, self.offline_option, self._close, self._show = cfg, offline_option, close, show
-        self.saved = False
+        self.linux = sys.platform.startswith("linux")
 
     def state(self):
         c = self.cfg
@@ -59,7 +59,14 @@ class Api:
             "clean": clean,
             "context": c.get("llm_context", ""),
             "clip": "on" if c.get("copy_to_clipboard") else "off",
+            "history": "on" if c.get("keep_history", True) else "off",
+            "hotkey": c.get("hotkey") if c.get("hotkey") in core.HOTKEYS else "ctrl+shift",
+            "dictionary": c.get("dictionary") or [],
             "offline_option": self.offline_option,
+            "voice": self.voice(),
+            "linux": self.linux,
+            "needs_login": self.linux and _needs_login(),
+            "first_run": core.needs_setup(c),
             "version": core.__version__,
         }
 
@@ -67,19 +74,59 @@ class Api:
         return core.check_groq_key(key) if key else "Paste a key first."
 
     def save(self, d):
-        use_llm, intent = CLEANUP.get(d.get("clean"), (True, True))
-        style = d.get("style")
-        self.cfg.update(
-            groq_api_key=d.get("key", ""),
-            force_local=d.get("mode") == "offline",
-            whisper_prompt=d.get("custom", "") if style == "custom" else STYLES.get(style, ""),
-            use_llm=use_llm,
-            intent_correction=intent,
-            llm_context=d.get("context", ""),
-            copy_to_clipboard=d.get("clip") == "on",
-        )
-        core.save_config(self.cfg)
-        self.saved = True
+        """Store only what changed, on top of the newest config."""
+        new = {}
+        if "key" in d:
+            new["groq_api_key"] = d["key"]
+        if "mode" in d:
+            new["force_local"] = d["mode"] == "offline"
+        if "style" in d:
+            new["whisper_prompt"] = d.get("custom", "") if d["style"] == "custom" else STYLES.get(d["style"], "")
+        if "clean" in d:
+            new["use_llm"], new["intent_correction"] = CLEANUP.get(d["clean"], (True, True))
+        if "context" in d:
+            new["llm_context"] = d["context"]
+        if "clip" in d:
+            new["copy_to_clipboard"] = d["clip"] == "on"
+        if "history" in d:
+            new["keep_history"] = d["history"] == "on"
+        if d.get("hotkey") in core.HOTKEYS:
+            new["hotkey"] = d["hotkey"]
+        if "dictionary" in d:
+            new["dictionary"] = [{"word": str(w["word"])[:80], "sounds": str(w.get("sounds", ""))[:200]}
+                                 for w in d["dictionary"][:500]]
+        with self.lock:
+            self.cfg = {**core.load_config(), **new}
+            core.save_config(self.cfg)
+        return True
+
+    lock = threading.Lock()
+
+    def history(self):
+        return core.load_history()
+
+    def delete_history(self, t=None):
+        core.delete_history(t)
+        return True
+
+    def voice(self):
+        """Download state of the on-device voice model, or None where it isn't available."""
+        if not self.linux:
+            return None
+        import yap_local
+
+        return yap_local.progress() if yap_local.supported() else None
+
+    def voice_download(self):
+        import yap_local
+
+        yap_local.start_download()
+        return True
+
+    def voice_remove(self):
+        import yap_local
+
+        yap_local.remove()
         return True
 
     def open_url(self, url):
@@ -92,6 +139,22 @@ class Api:
 
     def close(self):
         self._close()
+
+
+def _needs_login() -> bool:
+    """The GNOME extension is installed but GNOME hasn't loaded it yet."""
+    try:
+        from gi.repository import Gio, GLib
+
+        import yap_shell
+
+        if not yap_shell.on_gnome() or not os.path.isdir(yap_shell.DEST):
+            return False
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+        return not bus.call_sync("org.freedesktop.DBus", "/", "org.freedesktop.DBus", "NameHasOwner",
+                                 GLib.Variant("(s)", (yap_shell.NAME,)), None, 0, 1000, None).unpack()[0]
+    except Exception:  # noqa: BLE001 (only a hint)
+        return False
 
 
 def _icon():
@@ -202,7 +265,7 @@ def _run_webview(html, make_api):
 
 
 def run_settings(cfg=None, offline_option=None):
-    """Show the window; returns True if the user saved."""
+    """Show the window until it is closed; returns True once yap has what it needs."""
     cfg = core.load_config() if cfg is None else cfg
     if offline_option is None:
         offline_option = sys.platform.startswith("linux") and bool(shutil.which("whisper-cli"))
@@ -212,8 +275,8 @@ def run_settings(cfg=None, offline_option=None):
         return Api(cfg, offline_option, close, show)
 
     runner = _run_gtk if sys.platform.startswith("linux") else _run_webview
-    return runner(html, make_api).saved
+    return not core.needs_setup(runner(html, make_api).cfg)
 
 
 if __name__ == "__main__":
-    sys.exit(0 if run_settings(offline_option=True if "--native" in sys.argv else None) else 1)
+    sys.exit(0 if run_settings() else 1)

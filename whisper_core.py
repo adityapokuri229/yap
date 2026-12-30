@@ -5,6 +5,7 @@ import http.client
 import io
 import json
 import os
+import queue
 import re
 import socket
 import sys
@@ -12,7 +13,6 @@ import threading
 import time
 import uuid
 import wave
-
 
 
 class _LazyNumpy:
@@ -27,9 +27,10 @@ class _LazyNumpy:
 
 np = _LazyNumpy()
 
-__version__ = "0.2.7"
+__version__ = "0.3.0"
 
 CONFIG_PATH = os.path.expanduser("~/.config/yap/config.json")
+HISTORY_PATH = os.path.expanduser("~/.config/yap/history.jsonl")
 OLD_CONFIG_PATH = os.path.expanduser("~/.config/whisper-ptt/config.json")  # before the rename
 SAMPLE_RATE = 16000
 BYTES_PER_SEC = SAMPLE_RATE * 2
@@ -50,6 +51,17 @@ BASE_CONFIG = {
     "force_local": False,
     "whisper_prompt": "",
     "copy_to_clipboard": False,
+    "hotkey": "ctrl+shift",
+    "dictionary": [],  # [{"word": "Groq", "sounds": "grok, grock"}]
+    "keep_history": True,
+}
+
+# Keys that must be held together (Linux; Windows and macOS always use Ctrl+Shift).
+HOTKEYS = {
+    "ctrl+shift": ("ctrl", "shift"),
+    "ctrl+alt": ("ctrl", "alt"),
+    "ctrl+super": ("ctrl", "super"),
+    "right ctrl": ("rctrl",),
 }
 
 # Tested whisper_prompt for casual Gen Z / Hinglish speech (see AGENTS.md, step 4).
@@ -58,10 +70,12 @@ HINGLISH_HINT = (
     "Yeah, I'm gonna dip, kal ka plan cancel ho gaya lol."
 )
 
+CASUAL_HINT = "Casual texting. Nah, ngl that's lowkey mid, fr. Yeah, I'm gonna dip lol."
+
 MIN_DURATION_S = 0.25
 TAIL_S = 0.3  # keep recording this long after the hotkey is released
 PAD_S = 0.5  # silence appended before transcription; Whisper drops words at an abrupt end
-SILENCE_RMS = 300
+SILENCE_RMS = 120
 FRAME_BYTES = 640  # 20 ms at 16 kHz mono s16
 MIN_SPEECH_S = 0.2  # sustained sound needed; a mic-wake click or key tap lasts only a few frames
 HALLUCINATIONS = {"thank you", "thank you very much", "thanks for watching", "you"}
@@ -69,6 +83,10 @@ HALLUCINATIONS = {"thank you", "thank you very much", "thanks for watching", "yo
 
 class TranscriptionError(Exception):
     """Raised when a speech-to-text or LLM request fails."""
+
+
+class NoSoundError(TranscriptionError):
+    """The microphone delivered nothing at all (muted, unplugged, wrong input)."""
 
 
 class OfflineError(TranscriptionError):
@@ -197,14 +215,18 @@ def _resolve(host: str, limit_s: float) -> bool:
 
 
 class _KeepAliveClient:
-    """One persistent HTTPS connection per host, failing fast when offline."""
+    """Reuses HTTPS connections to one host and fails fast when offline.
+
+    Requests never wait for each other: a stalled one can't hold up the next dictation.
+    """
 
     DNS_LIMIT_S = 2.0
     CONNECT_TIMEOUT_S = 4.0
+    MAX_IDLE = 2
 
     def __init__(self, host: str):
         self.host = host
-        self.conn = None
+        self.idle = []
         self.lock = threading.Lock()
 
     def _open(self):
@@ -218,45 +240,47 @@ class _KeepAliveClient:
             raise OfflineError(f"{self.host}: {e}") from e
         return conn
 
-    def warm(self):
-        """Open the connection ahead of time (e.g. when recording starts)."""
+    def _take(self):
         with self.lock:
-            if self.conn is not None:
+            return self.idle.pop() if self.idle else None
+
+    def _give_back(self, conn):
+        with self.lock:
+            if len(self.idle) < self.MAX_IDLE:
+                self.idle.append(conn)
+                return
+        conn.close()
+
+    def warm(self):
+        """Open a connection ahead of time (when recording starts)."""
+        with self.lock:
+            if self.idle:
                 return
         try:
-            conn = self._open()
+            self._give_back(self._open())
         except OfflineError:
-            return
-        with self.lock:
-            if self.conn is None:
-                self.conn = conn
-            else:
-                conn.close()
+            pass
 
     def request(self, method, path, body, headers, timeout):
         headers = {"User-Agent": f"yap/{__version__}", **headers}
-        with self.lock:
-            for _ in range(2):
-                reused = self.conn is not None
-                if not reused:
-                    self.conn = self._open()
-                self.conn.sock.settimeout(timeout)
-                try:
-                    self.conn.request(method, path, body=body, headers=headers)
-                    resp = self.conn.getresponse()
-                    data = resp.read()
-                except (http.client.HTTPException, OSError) as e:
-                    self.conn.close()
-                    self.conn = None
-                    if reused:
-                        continue  # stale keep-alive socket; retry once on a fresh one
-                    raise OfflineError(f"{self.host}: {e}") from e
-                if resp.status >= 400:
-                    raise TranscriptionError(
-                        f"{self.host} HTTP {resp.status}: {data[:200].decode('utf-8', 'replace')}"
-                    )
-                return data
-        raise OfflineError(f"{self.host}: request failed")
+        while True:
+            conn = self._take()
+            reused = conn is not None
+            conn = conn or self._open()
+            try:
+                conn.sock.settimeout(timeout)
+                conn.request(method, path, body=body, headers=headers)
+                resp = conn.getresponse()
+                data = resp.read()
+            except (http.client.HTTPException, OSError, AttributeError) as e:
+                conn.close()
+                if reused and not isinstance(e, TimeoutError):
+                    continue  # the server closed this idle connection; try the next one
+                raise OfflineError(f"{self.host}: {e}") from e
+            self._give_back(conn)
+            if resp.status >= 400:
+                raise TranscriptionError(f"{self.host} HTTP {resp.status}: {data[:200].decode('utf-8', 'replace')}")
+            return data
 
 
 GROQ = _KeepAliveClient("api.groq.com")
@@ -273,7 +297,43 @@ def check_groq_key(key: str) -> str:
         return "Key rejected (HTTP 401)" if "HTTP 401" in str(e) else str(e)[:120]
 
 
+def first_success(jobs, wait_between):
+    """Run jobs in order, starting the next one when the last is slow (or failed). First result wins."""
+    done = queue.Queue()
+
+    def run(job):
+        try:
+            done.put((job(), None))
+        except TranscriptionError as e:
+            done.put((None, e))
+
+    error, running = None, 0
+    for i, job in enumerate(jobs):
+        threading.Thread(target=run, args=(job,), daemon=True).start()
+        running += 1
+        last = i == len(jobs) - 1
+        while running:
+            try:
+                value, err = done.get(timeout=None if last else wait_between)
+            except queue.Empty:
+                break  # slow: start the next one too
+            running -= 1
+            if err is None:
+                return value
+            error = err
+            if not isinstance(err, OfflineError):
+                raise err  # a bad key or rate limit won't get better by asking again
+    raise error
+
+
 def groq_transcribe(wav: bytes, key: str, prompt: str = "") -> str:
+    """Groq sometimes stalls for many seconds: if it's slow, ask again in parallel and use the first answer."""
+    slow_after = 2.0 + len(wav) / BYTES_PER_SEC * 0.05
+    send = lambda: _groq_transcribe(wav, key, prompt)  # noqa: E731
+    return first_success([send, send], slow_after)
+
+
+def _groq_transcribe(wav: bytes, key: str, prompt: str) -> str:
     boundary = "----yap" + uuid.uuid4().hex
     extra = (
         f"--{boundary}\r\n"
@@ -304,7 +364,7 @@ def groq_transcribe(wav: bytes, key: str, prompt: str = "") -> str:
             "Authorization": f"Bearer {key}",
             "Content-Type": f"multipart/form-data; boundary={boundary}",
         },
-        timeout=15,
+        timeout=12,
     )
     return data.decode("utf-8").strip()
 
@@ -335,6 +395,23 @@ def needs_cleanup(text: str) -> bool:
     return bool(_FILLER_RE.search(text))
 
 
+# Signs that Smart clean-up has something to do: a correction, a list, spoken formatting, numbers or an address.
+_REWRITE_RE = re.compile(
+    r"\b(sorry|actually|i mean|i meant|no wait|wait no|scratch that|make that|rather|instead|correction|oops"
+    r"|new line|newline|new paragraph|next line|comma|full stop|period|question mark|exclamation|colon|bracket|quote"
+    r"|first(ly)?|second(ly)?|third(ly)?|number one|step|list|points?|things|items?|buy|need|get"
+    r"|at the rate|dot (com|in|org|net|io)|slash|percent|dollars?|rupees|bucks|euros?|pounds?"
+    r"|(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|sixty|seventy"
+    r"|eighty|ninety|hundred|thousand|lakh|crore|million))\b|\b(\w+), no,? ", re.IGNORECASE)
+
+
+def needs_rewrite(text: str, cfg: dict) -> bool:
+    """Skip Smart clean-up (and its delay) for a short plain sentence. With a topic or a dictionary it
+    always runs, because fixing misheard words needs the whole context."""
+    return (needs_cleanup(text) or bool(_REWRITE_RE.search(text)) or text.count(",") > 1 or len(text.split()) > 20
+            or bool(cfg.get("llm_context", "").strip() or dictionary_words(cfg)))
+
+
 # Typographic characters the LLM likes to add. They aren't on the keyboard, so typing them needs the
 # Ctrl+Shift+U Unicode shortcut, which some apps and web forms mishandle (garbling the next letters).
 _PLAIN = str.maketrans({"\u2013": "-", "\u2014": " - ", "\u2012": "-", "\u2212": "-", "\u2018": "'",
@@ -363,7 +440,7 @@ def llm_cleanup(text: str, key: str, prompt: str, model: str = "qwen/qwen3.8-27b
             "/openai/v1/chat/completions",
             body,
             {"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-            timeout=8,
+            timeout=5,
         )
         cleaned = (
             json.loads(data.decode("utf-8"))
@@ -373,7 +450,7 @@ def llm_cleanup(text: str, key: str, prompt: str, model: str = "qwen/qwen3.8-27b
             .strip()
         )
     except (TranscriptionError, ValueError) as e:
-        log(f"LLM clean-up failed, typing raw transcript: {e}")
+        log(f"clean-up failed, using the raw transcript: {e}")
         return text
     cleaned = re.sub(r"<think>.*?</think>", "", cleaned, flags=re.S).strip()
     return plain_punctuation(cleaned) if cleaned else text
@@ -388,14 +465,15 @@ def frame_levels(pcm: bytes):
     return np.sqrt((x**2).mean(axis=1))
 
 
-def _speech_threshold(levels) -> float:
-    floor = float(np.percentile(levels, 20)) if levels.size else 0.0
+def speech_threshold(levels) -> float:
+    """Loudness above which a 20 ms frame counts as speech, given the levels around it."""
+    floor = float(np.percentile(levels, 20)) if len(levels) else 0.0
     return max(SILENCE_RMS, min(4 * floor, 1200))  # capped, so non-stop loud speech still counts
 
 
 def speech_seconds(pcm: bytes) -> float:
     levels = frame_levels(pcm)
-    return float((levels > _speech_threshold(levels)).sum()) * FRAME_BYTES / BYTES_PER_SEC
+    return float((levels > speech_threshold(levels)).sum()) * FRAME_BYTES / BYTES_PER_SEC
 
 
 def strip_leading_click(pcm: bytes) -> bytes:
@@ -403,7 +481,7 @@ def strip_leading_click(pcm: bytes) -> bytes:
     levels = frame_levels(pcm)
     if levels.size < 20:
         return pcm
-    loud = levels > _speech_threshold(levels)
+    loud = levels > speech_threshold(levels)
     head = np.flatnonzero(loud[:15])  # first 300 ms
     if head.size == 0:
         return pcm
@@ -468,61 +546,175 @@ def strip_prompt_echo(text: str, prompt: str) -> str:
     return " ".join(sentences)
 
 
-def _drop_echo(text: str, cfg: dict) -> str:
-    prompt = cfg.get("whisper_prompt", "").strip()
+def _drop_echo(text: str, prompt: str) -> str:
     if text and echoes_prompt(text, prompt):
-        log("dropped: transcript only repeats whisper_prompt (no real speech)")
+        log("dropped: transcript only repeats the hint (no real speech)")
         return ""
     stripped = strip_prompt_echo(text, prompt)
     if stripped != text:
-        log(f"removed whisper_prompt echo: {text[len(stripped):].strip()!r}" if text.startswith(stripped)
-            else "removed whisper_prompt echo at the start")
+        log("removed a repeat of the hint")
     return stripped
 
 
-def transcribe(pcm: bytes, cfg: dict, local_fallback=None) -> str:
-    """Full pipeline: gate -> STT -> filter -> optional LLM. Returns "" for nothing to type.
+def boost_quiet(pcm: bytes) -> bytes:
+    """Turn up a quiet recording, so a soft voice or a low mic level is still understood."""
+    x = np.frombuffer(pcm, dtype=np.int16).astype(np.float32)
+    peak = float(np.percentile(np.abs(x), 99.9)) if x.size else 0.0
+    if peak < 30 or peak >= 6000:
+        return pcm
+    return np.clip(x * min(8.0, 10000 / peak), -32768, 32767).astype(np.int16).tobytes()
 
-    Raises TranscriptionError when no backend is configured or a request fails.
+
+def dictionary_words(cfg: dict) -> list:
+    return [w for w in (str(d.get("word", "")).strip() for d in cfg.get("dictionary") or []) if w]
+
+
+def apply_dictionary(text: str, cfg: dict) -> str:
+    """Spell the user's own words their way ("grok" -> "Groq")."""
+    pairs = []
+    for d in cfg.get("dictionary") or []:
+        word = str(d.get("word", "")).strip()
+        if word:
+            heard = [h.strip() for h in str(d.get("sounds", "")).split(",")] + [word]
+            pairs += [(h, word) for h in heard if h]
+    for heard, word in sorted(pairs, key=lambda p: -len(p[0])):
+        text = re.sub(rf"(?<!\w){re.escape(heard)}(?!\w)", lambda _m, w=word: w, text, flags=re.IGNORECASE)
+    return text
+
+
+def full_prompt(cfg: dict) -> str:
+    """Whisper hint: the user's style example plus their dictionary words."""
+    words = ", ".join(dictionary_words(cfg)[:40])
+    return " ".join(x for x in (cfg.get("whisper_prompt", "").strip(), words and words + ".") if x)
+
+
+def prefers_groq(cfg: dict) -> bool:
+    """Mixed languages need Whisper; the on-device model only knows European languages."""
+    hint = cfg.get("whisper_prompt", "").strip()
+    return bool(hint) and hint != CASUAL_HINT
+
+
+GROQ_HEAD_START_S = 3.0  # how long a mixed-language speaker waits for Groq before the local text is used
+
+
+def _pick_text(groq, local, wait_for_groq: bool):
+    """Run both engines at once. Returns (text, engine name) from the first that answers, or from Groq
+    whenever it answers in time if `wait_for_groq`."""
+    done = queue.Queue()
+
+    def run(name, job):
+        try:
+            done.put((name, job(), None))
+        except TranscriptionError as e:
+            done.put((name, "", e))
+
+    jobs = {n: j for n, j in (("Groq", groq), ("this computer", local)) if j}
+    for name, job in jobs.items():
+        threading.Thread(target=run, args=(name, job), daemon=True).start()
+    backup, error = None, None
+    deadline = time.monotonic() + GROQ_HEAD_START_S
+    for _ in jobs:
+        try:
+            name, text, err = done.get(timeout=max(0.0, deadline - time.monotonic()) if backup else None)
+        except queue.Empty:
+            break
+        if err:
+            log(f"{name} failed: {err}")
+            error = err if error is None or isinstance(error, OfflineError) else error
+        elif not text or (wait_for_groq and name != "Groq"):
+            backup = backup or (text, name)  # heard nothing: see if the other engine did
+        else:
+            return text, name
+    if backup:
+        return backup
+    raise error
+
+
+def transcribe(pcm: bytes, cfg: dict, local_fallback=None, live=None) -> str:
+    """Full pipeline: gate -> speech to text -> filter -> optional LLM. Returns "" for nothing to type.
+
+    live: a function returning the on-device transcript (yap_local); it races Groq.
+    local_fallback: an older, slower engine (whisper.cpp), used only when Groq can't be reached.
+    Raises TranscriptionError when no engine is configured or all of them fail. Never logs what was said.
     """
+    if len(pcm) >= BYTES_PER_SEC * MIN_DURATION_S and not np.frombuffer(pcm, dtype=np.int16).any():
+        raise NoSoundError("No sound from the microphone")
     pcm = strip_leading_click(pcm)
     secs = len(pcm) / BYTES_PER_SEC
     if not should_transcribe(pcm):
         log(f"skipped: {secs:.1f}s, {speech_seconds(pcm):.2f}s of sound (too short or silent)")
         return ""
-    wav = to_wav(pcm + b"\0\0" * int(SAMPLE_RATE * PAD_S))
+    wav = to_wav(boost_quiet(pcm) + b"\0\0" * int(SAMPLE_RATE * PAD_S))
     t0 = time.monotonic()
-    groq_key = cfg.get("groq_api_key", "").strip()
-    if cfg.get("force_local") and local_fallback:
-        log("force_local is on; using local model")
-        text = local_fallback(wav)
-        groq_key = ""  # no LLM cleanup either
-        log(f"transcribed {secs:.1f}s: {text!r}")
-        return _drop_echo(filter_text(text, pcm), cfg)
+    key = "" if cfg.get("force_local") else cfg.get("groq_api_key", "").strip()
+    prompt = full_prompt(cfg)
+    groq = (lambda: groq_transcribe(wav, key, prompt)) if key else None
+    if not groq and not live and not local_fallback:
+        raise TranscriptionError("No Groq key yet. Open yap to add one.")
     try:
-        if groq_key:
-            text = groq_transcribe(wav, groq_key, cfg.get("whisper_prompt", "").strip())
-        else:
-            raise TranscriptionError(f"No API key set in {CONFIG_PATH}")
-    except OfflineError as e:
-        # Only fall back to the local model when the API is unreachable;
-        # HTTP errors (bad key, rate limit) are reported instead.
+        if not groq and not live:
+            raise OfflineError("offline mode")
+        text, engine = _pick_text(groq, live, prefers_groq(cfg))
+    except OfflineError:
+        # Only an unreachable API falls back; a bad key or rate limit is shown instead.
         if not local_fallback:
             raise
-        log(f"offline ({e}); using local model")
-        text = local_fallback(wav)
-        groq_key = ""  # LLM cleanup needs the network too
+        text, engine = local_fallback(wav), "whisper.cpp"
+    log(f"transcribed {secs:.1f}s in {(time.monotonic() - t0) * 1000:.0f} ms by {engine} ({len(text)} chars)")
+    if engine != "this computer":  # the on-device model stays silent on silence; Whisper makes things up
+        text = _drop_echo(filter_text(text, pcm), prompt)
+    if text and key and cfg.get("use_llm"):
+        llm = llm_prompt_for(cfg)
+        custom = bool(cfg.get("llm_prompt", "").strip())  # always runs; the built-in ones only when useful
+        if custom or (needs_cleanup(text) if llm is DEFAULT_LLM_PROMPT else needs_rewrite(text, cfg)):
+            t1 = time.monotonic()
+            text = llm_cleanup(text, key, llm, cfg.get("llm_model") or "qwen/qwen3.8-27b")
+            log(f"clean-up took {(time.monotonic() - t1) * 1000:.0f} ms")
+    return apply_dictionary(text, cfg)
 
-    log(f"transcribed {secs:.1f}s in {(time.monotonic() - t0) * 1000:.0f} ms: {text!r}")
-    text = _drop_echo(filter_text(text, pcm), cfg)
-    if text and groq_key and cfg.get("use_llm"):
-        prompt = llm_prompt_for(cfg)
-        # The default light clean-up only calls the LLM (and adds delay) when there
-        # is a filler or repeat to remove; intent correction and custom prompts always run.
-        if prompt is not DEFAULT_LLM_PROMPT or needs_cleanup(text):
-            text = llm_cleanup(text, groq_key, prompt, cfg.get("llm_model") or "qwen/qwen3.8-27b")
-            log(f"LLM clean-up: {text!r}")
-    return text
+
+def add_history(text: str, app: str = ""):
+    """Remember a dictation on this computer only (the History tab)."""
+    try:
+        os.makedirs(os.path.dirname(HISTORY_PATH), exist_ok=True)
+        fd = os.open(HISTORY_PATH, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        with open(fd, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"t": round(time.time(), 3), "text": text, "app": app}, ensure_ascii=False) + "\n")
+        items = load_history()
+        if len(items) > 600:
+            _write_history(items[:500])
+    except OSError as e:
+        log(f"history not saved: {e}")
+
+
+def load_history() -> list:
+    """Newest first."""
+    items = []
+    try:
+        with open(HISTORY_PATH, encoding="utf-8") as f:
+            for line in f:
+                try:
+                    items.append(json.loads(line))
+                except ValueError:
+                    continue
+    except OSError:
+        pass
+    return items[::-1]
+
+
+def _write_history(newest_first: list):
+    tmp = HISTORY_PATH + ".tmp"
+    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+        f.writelines(json.dumps(i, ensure_ascii=False) + "\n" for i in reversed(newest_first))
+    os.replace(tmp, HISTORY_PATH)
+
+
+def delete_history(t=None):
+    """Delete one entry by its time, or everything."""
+    if t is not None:
+        _write_history([i for i in load_history() if i.get("t") != t])
+    elif os.path.exists(HISTORY_PATH):
+        os.remove(HISTORY_PATH)
 
 
 def llm_prompt_for(cfg: dict) -> str:
@@ -532,6 +724,9 @@ def llm_prompt_for(cfg: dict) -> str:
         return custom
     if cfg.get("intent_correction") or cfg.get("fix_mishearings"):  # old name still works
         ctx = cfg.get("llm_context", "").strip()
+        words = ", ".join(dictionary_words(cfg)[:40])
+        if words:
+            ctx = f"{ctx} Names and terms the speaker uses: {words}.".strip()
         return INTENT_PROMPT.replace("{context}", f" Topic context: {ctx}" if ctx else "")
     return DEFAULT_LLM_PROMPT
 
@@ -543,71 +738,74 @@ def warm_connections(cfg: dict):
 
 
 class HoldHotkey:
-    """Ctrl+Shift push-to-talk that only fires after a short, clean hold.
+    """Push-to-talk keys that only fire after a short, clean hold.
 
-    Recording starts once Ctrl and Shift have both been held for `hold_ms`
-    with no other key pressed; pressing any other key during that window
-    (e.g. Ctrl+Shift+T) cancels it. Releasing either modifier stops recording.
-    Feed it with press(kind)/release(kind) where kind is "ctrl", "shift" or "other".
+    Recording starts once every key in `needs` has been held for `hold_ms` with no other key pressed;
+    any other key during that time (e.g. Ctrl+Shift+T) cancels it. Letting go of one key stops recording.
+    `on_arm` runs the moment the keys are down (to open the mic early), `on_disarm` if it was a shortcut after all.
+    Feed it with press(kind)/release(kind); kinds not in `needs` count as other keys.
     """
 
-    def __init__(self, hold_ms, on_start, on_stop):
+    def __init__(self, hold_ms, on_start, on_stop, needs=("ctrl", "shift"), on_arm=None, on_disarm=None):
         self.hold_s = max(0, hold_ms) / 1000.0
-        self.on_start = on_start
-        self.on_stop = on_stop
-        self.ctrl = False
-        self.shift = False
+        self.on_start, self.on_stop = on_start, on_stop
+        self.on_arm, self.on_disarm = on_arm or (lambda: None), on_disarm or (lambda: None)
+        self.needs = set(needs)
+        self.down = set()
         self.others = 0
-        self.tainted = False  # another key was used in this chord
+        self.tainted = False  # another key was involved: ignore until everything is released
         self.active = False
         self.timer = None
         self.lock = threading.Lock()
 
     def _cancel_timer(self):
-        if self.timer:
-            self.timer.cancel()
-            self.timer = None
+        """True if a start was pending."""
+        if self.timer is None:
+            return False
+        self.timer.cancel()
+        self.timer = None
+        return True
 
     def _fire(self):
         with self.lock:
-            self.timer = None
-            if self.ctrl and self.shift and not self.others and not self.tainted:
-                self.active = True
-            else:
+            if self.timer is None or self.down != self.needs or self.others or self.tainted:
                 return
+            self.timer = None
+            self.active = True
         self.on_start()
 
     def press(self, kind):
+        call = None
         with self.lock:
-            if kind == "ctrl":
-                self.ctrl = True
-            elif kind == "shift":
-                self.shift = True
-            else:
+            if kind not in self.needs:
                 self.others += 1
                 self.tainted = True
-                self._cancel_timer()
-                return
-            if self.ctrl and self.shift and not self.active and not self.tainted and not self.timer:
-                self.timer = threading.Timer(self.hold_s, self._fire)
-                self.timer.daemon = True
-                self.timer.start()
+                if self._cancel_timer():
+                    call = self.on_disarm
+            else:
+                self.down.add(kind)
+                if self.down == self.needs and not (self.active or self.tainted or self.timer):
+                    self.timer = threading.Timer(self.hold_s, self._fire)
+                    self.timer.daemon = True
+                    self.timer.start()
+                    call = self.on_arm
+        if call:
+            call()
 
     def release(self, kind):
-        stop = False
+        call = None
         with self.lock:
-            if kind == "ctrl":
-                self.ctrl = False
-            elif kind == "shift":
-                self.shift = False
+            if kind in self.needs:
+                self.down.discard(kind)
             else:
                 self.others = max(0, self.others - 1)
-            if not (self.ctrl and self.shift):
-                self._cancel_timer()
+            if self.down != self.needs:
+                if self._cancel_timer():
+                    call = self.on_disarm
                 if self.active:
                     self.active = False
-                    stop = True
-            if not self.ctrl and not self.shift and not self.others:
+                    call = self.on_stop
+            if not self.down and not self.others:
                 self.tainted = False
-        if stop:
-            self.on_stop()
+        if call:
+            call()

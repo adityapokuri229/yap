@@ -184,6 +184,8 @@ class WhisperFlowApp:
             self.root.after(0, self.pill.flash_error)
             return
         if text:
+            if CFG.get("keep_history", True):
+                core.add_history(text)
             self.type_text(text)
 
     MODIFIERS = {keyboard.Key.ctrl, keyboard.Key.ctrl_l, keyboard.Key.ctrl_r, keyboard.Key.shift,

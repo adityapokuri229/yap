@@ -1,0 +1,8 @@
+{
+  "uuid": "yap@adityapokuri229.github.io",
+  "name": "yap",
+  "description": "Draws yap's dictation pill and puts the text where you started talking.",
+  "url": "https://github.com/adityapokuri229/yap",
+  "shell-version": ["46", "47", "48", "49", "50", "51"],
+  "version": 1
+}

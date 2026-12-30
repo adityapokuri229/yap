@@ -6,17 +6,24 @@ and use the answers to pick the steps below. Never guess an answer the user can 
 
 ## How the app works (read first)
 
-- Hold `Ctrl + Shift` (for 150 ms, with no other key) → records the mic → release → transcribes → **types the text
-  as keystrokes into the focused field**. The clipboard is untouched unless `copy_to_clipboard` is on. If nothing is focused, nothing is typed.
+- Hold `Ctrl + Shift` (for 150 ms, with no other key) → records the mic → release → transcribes → **puts the text into the
+  field where the user started talking**. `Esc` while holding cancels. The clipboard is untouched unless
+  `copy_to_clipboard` is on.
+- Linux, how the text gets there: (1) the field still has the cursor → handed over like an input method by the GNOME
+  extension, or typed with `ydotool`; (2) the user moved on → filled in the background through AT-SPI (works in Firefox and
+  GTK apps); (3) the app refuses (Chrome) → the pill shows "Click to insert". Windows/macOS type into the focused field.
 - Engine order (Linux `yap`):
   1. **Groq `whisper-large-v3-turbo`** (cloud, primary; fast, multilingual, handles Hinglish/mixed speech).
-  2. **Local whisper.cpp model** (default `ggml-small.en.bin`), used **only when Groq can't be reached** (no internet).
-     API errors such as a bad key or rate limit are shown, not silently sent to the local model.
-  3. With `"force_local": true` the app never contacts Groq (fully offline).
+  2. **On-device Parakeet Ultra** (`yap_local.py`, optional 510 MB download in Settings). When installed it transcribes
+     during the recording (live words in the pill) and **races Groq**: the first answer wins. With a Hinglish or custom
+     style it waits up to 3 s for Groq, because the on-device model doesn't know Hindi.
+  3. Without it, an existing whisper.cpp model (`model_path`) is used **only when Groq can't be reached**.
+     API errors such as a bad key or rate limit are shown.
+  4. With `"force_local": true` the app never contacts Groq (fully offline).
 - The cross-platform `yap.py` (Windows/macOS/prebuilt binaries) is **Groq only**: no offline mode.
 - Config: `~/.config/yap/config.json` (Windows: `%USERPROFILE%\.config\yap\config.json`).
   It is created with defaults on first run; edit it, then restart the app.
-- Failures show a red dot on the pill. On Linux, every step is logged:
+- Failures show a red dot and a short reason on the pill. On Linux, every step is logged (never the text):
   `journalctl --user -u yap -f`.
 
 ## Step 1: Ask the user
@@ -25,10 +32,11 @@ Ask these, in order. Defaults are in **bold**; recommend them if the user is uns
 
 1. **Operating system?** Linux (which distro, Wayland or X11?) / Windows / macOS.
 2. **Online or offline?**
-   - **Hybrid (recommended on Linux):** Groq when online, local `small.en` when offline.
+   - **Hybrid (recommended on Linux):** Groq and the on-device model together. Needs a 510 MB download and about
+     800 MB of free memory while dictating; with 8 GB of RAM or less, ask before choosing it.
    - **Online only (recommended on Windows/macOS):** Groq only. Works on every OS. Simplest.
-   - **Fully offline:** local model only, audio never leaves the machine. *Linux only.* Slower and less accurate,
-     English only with `.en` models.
+   - **Fully offline:** on-device model only, audio never leaves the machine. *Linux only.* English and 24 other
+     European languages, no Hindi/Hinglish, no Smart clean-up.
 3. If Groq is used (**recommended**): ask **"Do you already have a Groq API key (starts with `gsk_`)?"**
    - If not, walk them through it, one step at a time, waiting for them to confirm each step:
      1. Open https://console.groq.com and sign in (Google, GitHub or email). No credit card is needed.
@@ -36,20 +44,17 @@ Ask these, in order. Defaults are in **bold**; recommend them if the user is uns
      3. Copy the key right away; Groq shows it only once.
    - Ask them to paste it, then write it to `"groq_api_key"` in the config yourself.
      Never invent, reuse or print the key back in full, and never commit it to git.
-4. If a local model is used: **which model?**
-   | Model | Size | Speed (CPU) | Notes |
-   |---|---|---|---|
-   | `base.en` | ~150 MB | fastest | more misheard words |
-   | **`small.en`** | ~490 MB | ~2–3× slower than base | **recommended balance** |
-   | `small` (multilingual) | ~490 MB | same as small.en | non-English/mixed speech; needs `-l auto` (see Customising) |
+4. If the on-device model is used: the user clicks **Download** under Settings → Voice on this computer, or run
+   `python3 ~/.local/share/yap/yap_local.py --download` (progress: `~/.local/share/yap-voice/download.json`).
 5. **How do you usually talk: plain English, slang, or mixing languages (e.g. Hinglish)? Which languages?**
    If not plain English, set `whisper_prompt` to a short example of their style (step 4).
 6. Clean-up (needs Groq). **Intent correction is on by default** (Wispr Flow-style): an LLM rewrites each
    dictation into what the user meant: it applies corrections like '7 pm, sorry, 8 pm' → '8 PM', turns spoken
    lists into numbered lists, formats times, money and emails, handles 'new line', removes fillers and fixes
-   misheard words. It adds ~0.15–0.3 s to every dictation. Tell the user, then ask:
+   misheard words. It adds ~0.15–0.3 s when it runs. Tell the user, then ask:
    **"What do you usually talk about?"** and put the answer in `llm_context`
-   (e.g. `"the speaker is a developer working with Groq, Python and AI agents."`).
+   (e.g. `"the speaker is a developer working with Groq, Python and AI agents."`). Names that must be spelled right go in
+   `dictionary`.
    Then ask **"Do you want to keep it, or switch to light clean-up only (just removes um/uh, no delay on clean
    sentences), or turn clean-up off?"** Light only: `"intent_correction": false`. Off: `"use_llm": false`.
 7. **Start automatically on login?** (**Yes** on Linux via systemd.)
@@ -73,15 +78,8 @@ If it says so, tell the user to **log out and back in** (new `input` group). Man
 
 For later code changes or `git pull`, `./update.sh` re-links the scripts and restarts the service.
 
-**Only if a local model is used (hybrid or offline):**
-```bash
-git clone https://github.com/ggml-org/whisper.cpp ~/whisper.cpp
-cd ~/whisper.cpp && cmake -B build && cmake --build build -j --config Release
-ln -sf ~/whisper.cpp/build/bin/whisper-cli ~/.local/bin/whisper-cli
-./models/download-ggml-model.sh small.en        # or base.en / small
-```
-Check: `whisper-cli -m ~/whisper.cpp/models/ggml-small.en.bin -f ~/whisper.cpp/samples/jfk.wav -nt -np`
-prints the JFK quote.
+On GNOME the user must **log out and back in once** for the Shell extension to load. Until then (and on other desktops)
+yap types into the focused field.
 
 ### Windows / macOS
 
@@ -95,15 +93,15 @@ System Settings → Privacy & Security. Windows autostart: shortcut in `shell:st
 
 ## Step 3: Write the config
 
-The app opens its settings window on first run (later: **yap** in the app menu, or `yap --setup`). As an agent, you can skip it by writing the config
+The app opens its window on first run (later: **yap** in the app menu, or `yap --setup`). As an agent, you can skip it by writing the config
 yourself (create `~/.config/yap/config.json` with the keys below; missing keys get defaults), then
 `systemctl --user restart yap`:
 
 | Choice | Settings |
 |---|---|
-| Hybrid | `"groq_api_key": "gsk_…"`, `"force_local": false`, `"model_path": "~/whisper.cpp/models/ggml-small.en.bin"` |
+| Hybrid | `"groq_api_key": "gsk_…"`, `"force_local": false`, plus the download |
 | Online only | `"groq_api_key": "gsk_…"`, `"force_local": false` |
-| Fully offline | `"groq_api_key": ""`, `"force_local": true`, `"model_path": "~/whisper.cpp/models/ggml-<model>.bin"` |
+| Fully offline | `"groq_api_key": ""`, `"force_local": true`, plus the download |
 
 All keys:
 
@@ -111,17 +109,20 @@ All keys:
 |---|---|---|
 | `groq_api_key` | `""` | Groq key. Empty = Groq not used. |
 | `force_local` | `false` | `true` = never call Groq (Linux only). |
-| `model_path` | `~/whisper.cpp/models/ggml-small.en.bin` | Local model (Linux only). |
-| `threads` | `8` | CPU threads for the local model. |
+| `model_path` | `~/whisper.cpp/models/ggml-small.en.bin` | Older whisper.cpp model, a last resort when offline (Linux only). |
+| `threads` | `8` | CPU threads for that model. |
+| `hotkey` | `"ctrl+shift"` | Also `"ctrl+alt"`, `"ctrl+super"`, `"right ctrl"` (Linux only). |
+| `dictionary` | `[]` | `[{"word": "Groq", "sounds": "grok, grock"}]`: spelling of names and what is often heard instead. |
+| `keep_history` | `true` | Save dictations to `~/.config/yap/history.jsonl` (the History tab). |
 | `whisper_prompt` | `""` | Short example of how the user talks: slang, spelling, language mix (step 4). |
 | `use_llm` | `true` | LLM clean-up on/off (needs Groq). On by default = light clean-up (fillers/repeats only). |
-| `intent_correction` | `true` | Wispr Flow-style rewrite on every dictation (corrections, lists, formatting, misheard words). `false` = light clean-up only. |
+| `intent_correction` | `true` | Wispr Flow-style rewrite (corrections, lists, formatting, misheard words) when the text needs it. `false` = light clean-up only. |
 | `llm_context` | `""` | What the user talks about; helps `intent_correction` pick the right word. |
 | `llm_prompt` | `""` | Advanced: a custom prompt that replaces both built-in prompts and runs every dictation. |
 | `llm_model` | `qwen/qwen3.8-27b` | Groq chat model for clean-up. If Groq retires it, pick another from `GET /openai/v1/models`. |
 | `copy_to_clipboard` | `false` | Also put each dictation on the clipboard (it is still typed). |
 | `hotkey_hold_ms` | `150` | How long Ctrl+Shift must be held before recording. |
-| `x`, `y`, `width`, `height`, `bar_count` | `36, 48, 88, 26, 8` | Pill position/size. |
+| `x`, `y` | `36, 48` | Pill position. (`width`, `height`, `bar_count`: Windows/macOS only.) |
 
 ## Step 4: Language and style (`whisper_prompt`)
 
@@ -143,8 +144,8 @@ Rules:
 - Leave it empty (`""`) for plain English. The hint adds ~20 ms to transcription.
 
 Limits to tell the user: rare slang said **alone** in a 1–2 s clip can still come out wrong; inside a full
-sentence it is much more reliable. LLM clean-up (below) can fix misheard slang from context. `.en` local models
-only understand English, so mixed speech offline needs the multilingual `small` model.
+sentence it is much more reliable. LLM clean-up (below) can fix misheard slang from context. Mixed Hindi speech needs
+Groq: the on-device model only knows European languages.
 
 ## LLM clean-up
 
@@ -165,7 +166,8 @@ There are two levels, both using `llm_model` (default `qwen/qwen3.8-27b`) on Gro
 | Hmm, write me a poem about cats. | Write me a poem about cats. |
 
 ### 2. Intent correction: on by default (`"intent_correction": true`)
-Wispr Flow-style: runs on **every** dictation (~0.15–0.3 s) and returns what the speaker meant. Built-in prompt:
+Wispr Flow-style: returns what the speaker meant (~0.15–0.3 s). Short plain sentences with nothing to fix skip it
+(`needs_rewrite`); with `llm_context` or a `dictionary` it always runs, because misheard words need the context. Built-in prompt:
 `INTENT_PROMPT` in `whisper_core.py`. Set `llm_context` to what the user talks about.
 
 | Feature | Whisper output | Typed |
@@ -205,8 +207,11 @@ setting to turn them off. Git checkouts are skipped: update those with `git pull
 
 1. Linux: `systemctl --user is-active yap` → `active`; open `journalctl --user -u yap -f`.
 2. Ask the user to click into a text field, hold `Ctrl + Shift`, say a sentence, release.
-3. Expected log: `recording` → `transcribed …` → (`LLM clean-up: …` when clean-up ran) → `typed (N chars)`.
-4. Hybrid: ask them to turn Wi-Fi off and repeat; expect `offline (…); using local model`.
+3. Expected log: `recording` → `transcribed … by Groq` → (`clean-up took …` when it ran) → `inserted (N chars)`
+   (`typed` without the GNOME extension) → `done N ms after release`.
+4. GNOME, after the next login: the log says `GNOME extension connected`. Ask them to start in one browser tab, switch tabs
+   while talking, and check the first tab. Expect `filled in the background` (Firefox) or a "Click to insert" pill (Chrome).
+5. Hybrid: ask them to turn Wi-Fi off and repeat; expect `transcribed … by this computer`.
 
 ## Troubleshooting
 
@@ -215,16 +220,19 @@ setting to turn them off. Git checkouts are skipped: update those with `git pull
 | No `recording` line | User not in `input` group (log out/in), or another key was held. |
 | `skipped: … too short or silent` | Hold longer / speak louder; mic input level in system settings. |
 | `ydotool failed` | `systemctl --user enable --now ydotoold`; check `YDOTOOL_SOCKET` in the service. |
-| Red dot, `HTTP 401` | Wrong Groq key. `HTTP 429` = rate limit. |
-| Red dot, `whisper-cli/model not found` | Offline with no local model: build whisper.cpp and download the model. |
-| Slang/Hindi words garbled | Set `whisper_prompt` to an example of their style; say slang inside a sentence; offline needs the multilingual model. |
+| "Groq didn't accept your key" | Wrong Groq key. "Free limit reached" = HTTP 429, wait a minute. |
+| "You're offline" | No internet and no voice model: download it in Settings. |
+| "Your microphone is silent or muted" | The mic sends pure silence: check the input device in system settings. |
+| Text only goes to the focused field | Extension not loaded: log out and back in; `gnome-extensions info yap@adityapokuri229.github.io`. |
+| Slang/Hindi words garbled | Set `whisper_prompt` to an example of their style; say slang inside a sentence; offline doesn't support Hindi. |
 | Hint sentence gets typed on a quick tap | Update the app (`./update.sh`); newer versions drop transcripts that copy the hint. |
 
 ## Customising
 
 The code is small on purpose; edit it directly:
-- `whisper_core.py`: shared pipeline (config, silence gate, Groq, offline fallback, LLM, hotkey timing).
-- `yap`: Linux app (evdev hotkey, GTK pill, `parecord`, `ydotool type`, local `whisper-cli`).
-  For the multilingual local model, add `"-l", "auto"` to the `whisper-cli` command in `_local_whisper`.
+- `whisper_core.py`: shared pipeline (config, silence gate, Groq, LLM, dictionary, history, hotkey timing).
+- `yap`: Linux app; `yap_audio.py` (mic), `yap_local.py` (on-device model, live words, download), `yap_insert.py` (where the
+  text goes), `yap_shell.py` + `extension/` (GNOME), `yap_pill.py` (pill).
+- `yap_settings.py` + `ui/settings.html`: the window. Checks: `python tests/test_core.py`.
 - `yap.py`: cross-platform app (pynput hotkey/typing, Tk pill, sounddevice).
-- To change the hotkey, change the `ctrl`/`shift` key sets in `watch_keys` / `start_hotkey_listener`.
+- More hotkeys: `HOTKEYS` in `whisper_core.py` (Linux), the key sets in `start_hotkey_listener` (Windows/macOS).

@@ -11,17 +11,17 @@ Keep it private. If it leaks, delete it on the API Keys page and make a new one.
 
 ## Linux (native app, recommended)
 
-Uses `evdev` (hotkey), `parecord` (mic), GTK 3 (pill), `ydotool` (typing) and the system WebKitGTK (settings window).
-Works on GNOME Wayland and X11. `install.sh` does all of this; manual steps:
+Uses `evdev` (hotkey), `parecord` (mic), a GNOME Shell extension and AT-SPI (pill, text insertion), `ydotool` (typing
+where those aren't available) and the system WebKitGTK (window). Best on GNOME Wayland; works on X11 and other desktops. `install.sh` does all of this; manual steps:
 
 1. Packages:
    ```bash
    # Fedora
-   sudo dnf install -y python3-gobject gtk3 webkit2gtk4.1 python3-numpy python3-evdev ydotool pulseaudio-utils
+   sudo dnf install -y python3-gobject python3-cairo gtk3 at-spi2-core webkit2gtk4.1 python3-numpy python3-evdev ydotool pulseaudio-utils
    # Debian / Ubuntu
-   sudo apt install -y python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1 python3-numpy python3-evdev ydotool pulseaudio-utils
+   sudo apt install -y python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-atspi-2.0 gir1.2-webkit2-4.1 python3-numpy python3-evdev ydotool pulseaudio-utils
    # Arch
-   sudo pacman -S --needed python-gobject gtk3 webkit2gtk-4.1 python-numpy python-evdev ydotool libpulse
+   sudo pacman -S --needed python-gobject python-cairo gtk3 at-spi2-core webkit2gtk-4.1 python-numpy python-evdev ydotool libpulse
    ```
    yap needs **ydotool 1.0 or newer** (`ydotool type --key-delay`). Older Ubuntu releases ship 0.1.x: build a
    newer one from https://github.com/ReimuNotMoe/ydotool if typing fails.
@@ -39,27 +39,25 @@ Works on GNOME Wayland and X11. `install.sh` does all of this; manual steps:
    ```
    `install.sh` also writes `~/.config/systemd/user/yap.service` and `ydotoold.service` and enables them.
 4. Check: `systemctl --user status yap`, logs with `journalctl --user -u yap -f`.
-   Settings: search **yap** in the app menu (or run `yap --setup`). Updates install themselves; in a git
+   The window: search **yap** in the app menu (or run `yap --setup`). Updates install themselves; in a git
    checkout use `git pull && ./update.sh`.
 
-### Offline mode
+### The GNOME extension
 
-Used automatically when Groq can't be reached, or always if you pick **Fully offline** in setup.
-```bash
-sudo dnf install -y git cmake gcc-c++          # Debian/Ubuntu: sudo apt install -y git cmake g++
-git clone https://github.com/ggml-org/whisper.cpp ~/whisper.cpp
-cd ~/whisper.cpp && cmake -B build && cmake --build build -j --config Release
-ln -sf ~/whisper.cpp/build/bin/whisper-cli ~/.local/bin/whisper-cli
-./models/download-ggml-model.sh small.en       # ~490 MB; base.en is faster but less accurate
-```
+yap copies its extension to `~/.local/share/gnome-shell/extensions/yap@adityapokuri229.github.io` and turns it on the
+first time it runs. GNOME loads it at the next login. It tells yap which window you started in, hands text to it, and
+draws the pill; it only answers yap. yap also turns on GNOME's accessibility switch (`toolkit-accessibility`), because
+apps only let their text fields be filled in the background while it's on. Without the extension yap still works: it
+types into the focused field.
 
-| Model | Size | Speed (CPU) | Notes |
-|---|---|---|---|
-| `base.en` | ~150 MB | fastest | more misheard words |
-| **`small.en`** (default) | ~490 MB | ~2–3× slower | recommended |
-| `small` | ~490 MB | same | multilingual; add `"-l", "auto"` to `whisper-cli` in `yap` |
+### Offline voice
 
-Set another model with `"model_path"` in the config.
+Open yap → **Settings** → **Voice on this computer** → **Download** (510 MB, checked against fixed SHA-256 sums, stored in
+`~/.local/share/yap-voice`). It uses about 800 MB of memory while you dictate and none a few minutes later.
+Pick **Only on this computer** to never use Groq.
+
+An existing whisper.cpp setup (`whisper-cli` in your `PATH` and `"model_path"` in the config) is still used as a last
+resort when Groq can't be reached and the voice model isn't installed.
 
 ## Windows
 
@@ -101,5 +99,7 @@ Allow the app (or your Terminal) in **System Settings → Privacy & Security** u
 ```bash
 systemctl --user disable --now yap ydotoold
 rm -f ~/.config/systemd/user/{yap,ydotoold}.service ~/.local/bin/yap ~/.local/share/applications/yap.desktop
-rm -rf ~/.local/share/yap ~/.config/yap
+rm -rf ~/.local/share/yap ~/.local/share/yap-voice ~/.config/yap
+gnome-extensions uninstall yap@adityapokuri229.github.io
+gsettings reset org.gnome.desktop.interface toolkit-accessibility   # unless you use a screen reader
 ```

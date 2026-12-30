@@ -17,7 +17,9 @@ Windows/macOS: `pip install -r requirements.txt && python yap.py`.
 ## Guidelines
 
 - Shared logic goes in `whisper_core.py` so both apps get it.
-- Never log or print API keys or transcripts beyond what the existing log lines do.
+- Never log or print API keys or anything the user said.
+- Run `python tests/test_core.py` before you push.
+- Changes in `extension/` only load after logging out and back in.
 - Test a change on the platform it touches and say which one in the PR.
 - Prompt changes (`INTENT_PROMPT`, `DEFAULT_LLM_PROMPT`): include before/after examples in the PR. They must never
   change meaning or answer the dictated text.

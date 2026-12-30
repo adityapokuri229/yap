@@ -2,36 +2,35 @@
 
 # yap
 
-**Hold `Ctrl+Shift`, talk, let go. Clean text appears wherever your cursor is.**
+**Hold `Ctrl+Shift`, talk, let go. Clean text appears where you started talking.**
 
 Free, open-source, Wispr Flow-style dictation for Linux, Windows and macOS.<br>
-No subscription, no account, no Electron. About 1,800 lines of Python and HTML.
+No subscription, no account, no Electron.
 
 <img src="assets/demo.svg" alt="yap demo: a rambling spoken sentence turns into a clean numbered list" width="760">
 
-[Install](#install) · [How it works](#how-it-works) · [Settings](#settings) · [Privacy](#privacy) · [FAQ](#faq)
+[Install](#install) · [How it works](#how-it-works) · [The window](#the-window) · [Privacy](#privacy) · [FAQ](#faq)
 
 </div>
 
 ## Why yap
 
-- **It types what you meant, not what you said.** "Meet at 7, sorry 8" becomes "Meet at 8 PM". Spoken lists become
-  numbered lists, "new line" makes a new line, um and uh disappear, misheard names get fixed.
-- **A real app.** It sits in your app menu, has a clean settings window and keeps itself up to date.
-- **Fast.** Groq's `whisper-large-v3-turbo` plus a quick clean-up: text lands in about a second.
-- **Tiny.** No Electron, no background browser. The Linux app idles at about 50 MB of RAM and ~0% CPU.
-- **Works where others don't.** Real keystrokes, so it works in any app, including GNOME on Wayland. Your clipboard
-  is left alone, unless you want a copy there too.
+- **The text goes where you started.** Switch tabs or windows while you talk: yap still fills the field you began in,
+  without touching what you're looking at. (Linux with GNOME.)
+- **It types what you meant.** "Meet at 7, sorry 8" becomes "Meet at 8 PM". Spoken lists become numbered lists,
+  um and uh disappear, and your dictionary fixes names it mishears.
+- **Fast.** Text usually lands well under a second after you let go. On Linux, Groq and an optional model on your own
+  computer can race, so a slow connection doesn't hold you up.
+- **Works offline (Linux).** One click downloads the voice model. It also shows your words while you talk.
 - **Talks like you.** Slang and mixed languages (Gen Z, Hinglish in Roman script) stay as you said them.
-- **Offline fallback (Linux).** No internet? A local whisper.cpp model takes over automatically. Or go fully offline.
-- **Free.** Groq's free tier covers normal daily use. No credit card.
+- **Small and free.** No Electron, about 60 MB of memory when idle, and Groq's free tier covers daily use.
 
 ## Install
 
 You need a free Groq API key: sign in at [console.groq.com/keys](https://console.groq.com/keys) →
 **Create API Key**. yap's settings window asks for it on first launch.
 
-**Linux** (GNOME Wayland/X11, recommended: native app with offline fallback)
+**Linux** (made for GNOME on Wayland; X11 and other desktops work too)
 ```bash
 curl -fsSL https://raw.githubusercontent.com/adityapokuri229/yap/main/install.sh | bash
 ```
@@ -40,7 +39,7 @@ Or download `yap-linux.tar.gz` from [Releases](https://github.com/adityapokuri22
 tar xzf yap-linux.tar.gz && ./yap-linux/install.sh
 ```
 Either way it installs what's needed (asks for your sudo password), adds yap to your app menu, starts it on login
-and opens settings. Log out and back in once if it tells you to.
+and opens the window. **On GNOME, log out and back in once** so yap's small Shell extension loads.
 
 **Windows / macOS:** download from [Releases](https://github.com/adityapokuri229/yap/releases/latest), run it,
 paste your key, done.
@@ -56,12 +55,13 @@ From source, manual steps, autostart on Windows/macOS and offline mode: [docs/IN
 
 ## How it works
 
-1. Hold **`Ctrl+Shift`** for 150 ms (with no other key, so shortcuts like `Ctrl+Shift+T` still work).
-   A small pill with a live waveform appears top-left.
-2. Talk. Let go. Recording continues 0.3 s so your last word isn't cut off.
-3. Groq Whisper transcribes it, an LLM cleans it up, and yap **types** it into the focused field.
-   It waits until you've let go of Shift, Ctrl and Alt, and Caps Lock doesn't change what it types.
-   A red dot on the pill means something failed; nothing is typed when no field is focused.
+1. Hold **`Ctrl+Shift`** (shortcuts like `Ctrl+Shift+T` still work). A small pill shows a waveform and, with the voice
+   model installed, your last few words. `Esc` cancels.
+2. Talk. Let go. Your speech is turned into text and tidied up.
+3. The text goes into the field where you started. If you've moved on, yap fills it in the background. Some apps don't
+   allow that (Chrome is one): then the pill says **Click to insert** and waits.
+
+On Windows and macOS yap types into whatever is focused.
 
 | You say | yap types |
 |---|---|
@@ -72,22 +72,19 @@ From source, manual steps, autostart on Windows/macOS and offline mode: [docs/IN
 | Hey Sam new paragraph thanks for the update new line see you Monday. | Hey Sam<br><br>Thanks for the update.<br><br>See you Monday. |
 | Ah, kal ka plan cancel ho gaya, um, but I'll come. | Kal ka plan cancel ho gaya, but I'll come. |
 
-## Settings
+## The window
 
-Search **yap** in your app menu (Start menu, Launchpad, GNOME Activities) to open settings at any time.
-Changes apply on your next dictation.
+Search **yap** in your app menu (Start menu, Launchpad, GNOME Activities). Changes are saved right away.
 
 <p align="center">
-  <img src="assets/settings.png" alt="yap settings window" width="360">
+  <img src="assets/window.png" alt="yap's history and dictionary" width="760">
 </p>
 
-| Setting | What it does |
+| Tab | What's in it |
 |---|---|
-| **How you talk** | A short example of your style, so Whisper keeps your slang and language mix. |
-| **Clean-up** | Smart (default): corrections, lists, formatting. Light: only removes um/uh. Off. |
-| **Also copy to clipboard** | Off (default): only typed. On: typed and copied, so you can paste it again. |
-| **What you talk about** | Helps fix misheard names and jargon ("Grok" → "Groq"). |
-| **Engine** (Linux) | Groq with local fallback, or fully offline. |
+| **History** | Everything you've said, searchable, one click to copy. Stored only on your computer. |
+| **Dictionary** | Names and jargon yap should spell your way ("grok" → "Groq"). |
+| **Settings** | Groq key, offline voice, how you talk, clean-up, hotkey, clipboard. |
 
 Settings are saved in `~/.config/yap/config.json` (Windows: `%USERPROFILE%\.config\yap\config.json`).
 Every key, with defaults: [AGENTS.md → Step 3](AGENTS.md#step-3-write-the-config).
@@ -96,7 +93,8 @@ Every key, with defaults: [AGENTS.md → Step 3](AGENTS.md#step-3-write-the-conf
 
 - **Online (default):** your audio goes to [Groq](https://groq.com/privacy-policy/) for transcription, and the text
   goes to Groq again for clean-up. Nothing else leaves your machine. No analytics, no telemetry, no account.
-- **Fully offline (Linux):** pick it in settings. Audio never leaves your computer.
+- **Only on this computer (Linux):** pick it in Settings. Audio never leaves your computer.
+- Your history is a file only you can read. Switch it off or clear it whenever you like. yap never logs what you said.
 - Your API key is stored only in your local config file (readable only by you).
 - Once a day yap asks GitHub whether there's a new release and installs it (checksum-verified). Nothing about you
   is sent.
@@ -106,14 +104,14 @@ Every key, with defaults: [AGENTS.md → Step 3](AGENTS.md#step-3-write-the-conf
 **Is it really free?** Yes. Groq's free tier allows far more than normal dictation (about 12 smart clean-ups a
 minute; if you go over, the raw text is typed instead).
 
-**Does it work on Wayland?** Yes, that's what the native Linux app is for: it reads keys with `evdev` and types
-with `ydotool`, so it works in every app on GNOME Wayland.
+**Does it work on Wayland?** Yes, that's what the Linux app is made for. On GNOME a small Shell extension draws the pill
+and puts text into the right window. Without it, yap types into the focused field with `ydotool`.
 
 **Hindi, Hinglish, other languages?** Groq Whisper is multilingual. Pick **Hinglish** or write your own style
-example under **How you talk** in settings. The offline `.en` models are English only.
+example under **How you talk**. The offline model knows English and 24 other European languages, but not Hindi.
 
-**How is this different from Wispr Flow / OpenWhispr?** Same idea, much smaller: no Electron, no account, no
-clipboard pasting, free.
+**How is this different from Wispr Flow / OpenWhispr / Handy?** It remembers where you started talking, it's small
+(no Electron), it leaves your clipboard alone, and it's free.
 
 ## Contributing
 
@@ -122,11 +120,17 @@ Bugs and ideas welcome: [open an issue](https://github.com/adityapokuri229/yap/i
 
 | File | What |
 |---|---|
-| `whisper_core.py` | Shared pipeline: config, silence gate, Groq, offline fallback, LLM clean-up, hotkey timing |
-| `yap` | Linux app: evdev hotkey, GTK pill, `parecord`, `ydotool` typing, local `whisper-cli` |
-| `yap.py` | Windows/macOS app: pynput hotkey and typing, Tk pill, sounddevice |
-| `yap_settings.py`, `ui/` | The settings window (system web view, no bundled browser) |
+| `whisper_core.py` | Shared: config, silence check, Groq, clean-up, dictionary, history, hotkey timing |
+| `yap` | Linux app: ties the parts below together |
+| `yap_audio.py`, `yap_local.py` | Microphone; the on-device model and live words |
+| `yap_insert.py`, `yap_shell.py`, `extension/` | Putting text into the right field; the GNOME extension |
+| `yap_pill.py` | The pill |
+| `yap.py` | Windows/macOS app |
+| `yap_settings.py`, `ui/` | The window (system web view, no bundled browser) |
 | `updater.py` | Daily auto-update from GitHub releases, checksum-verified |
+
+The offline voice is [Parakeet Ultra](https://huggingface.co/moondream/parakeet-ultra) (CC BY 4.0), run by
+[transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) (MIT).
 
 ## License
 

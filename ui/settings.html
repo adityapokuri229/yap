@@ -25,7 +25,7 @@ body {
 button, a, .opt { transition: color .18s ease, background-color .18s ease, border-color .18s ease, opacity .18s ease; }
 button { font: inherit; letter-spacing: inherit; cursor: pointer; }
 
-main { max-width: 480px; margin: 0 auto; padding: 0 32px 28px; opacity: 0; transition: opacity .12s ease-out; }
+main { max-width: 540px; margin: 0 auto; padding: 0 32px 32px; opacity: 0; transition: opacity .12s ease-out; }
 body.ready main { opacity: 1; }
 html { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .55) transparent; }
 ::-webkit-scrollbar { width: 4px; height: 4px; background: transparent; }
@@ -33,15 +33,13 @@ html { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .55) transpar
 ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, .85); }
 ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
 
-header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between;
-  gap: 16px; padding: 22px 0 14px; background: var(--bg); border-bottom: 1px solid transparent;
+header { position: sticky; top: 0; z-index: 2; display: flex; align-items: baseline; justify-content: space-between;
+  gap: 16px; padding: 22px 0 16px; background: var(--bg); border-bottom: 1px solid transparent;
   transition: border-color .2s ease; }
 header.scrolled { border-bottom-color: var(--line); }
-.right { display: flex; align-items: center; gap: 12px; }
 h1 { font-size: 26px; font-weight: 600; letter-spacing: -.04em; line-height: 1; }
-.sub { color: var(--muted); font-size: 13px; margin-top: 6px; }
 
-section { margin-top: 18px; }
+section { margin-top: 22px; }
 .meta { font: 11px/1 "Geist Mono", ui-monospace, monospace; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .label { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
 .hint { color: var(--muted); font-size: 12.5px; margin-top: 8px; }
@@ -81,79 +79,150 @@ input:focus, textarea:focus { border-color: #4a4e55; }
 .chip.on { background: var(--ink); border-color: var(--ink); color: #08090a; font-weight: 550; }
 #custom { margin-top: 8px; }
 
-.save { background: var(--ink); color: #08090a; border: 0; border-radius: 8px; padding: 8px 18px; font-size: 13.5px; font-weight: 550; }
-.save:hover { opacity: .85; }
+nav { display: flex; gap: 20px; }
+nav button { background: none; border: 0; padding: 2px 0; font-size: 13.5px; font-weight: 500; color: var(--muted); }
+button:focus { outline: none; } button:focus-visible { outline: 1.5px solid rgba(255, 255, 255, .45); outline-offset: 3px; }
+nav button:hover { color: var(--muted-ink); } nav button.on { color: var(--ink); }
+.solid { flex-shrink: 0; background: var(--ink); color: #08090a; border: 0; border-radius: 8px; padding: 9px 16px;
+  font-size: 13px; font-weight: 550; }
+.solid:hover { opacity: .85; } .solid:disabled { opacity: .35; cursor: default; }
 .hidden { display: none !important; }
+.link { background: none; border: 0; padding: 0; font-size: 12.5px; color: var(--muted); }
+.link:hover { color: var(--ink); }
+.empty { text-align: center; color: var(--muted); padding: 84px 24px; }
+.empty b { display: block; color: var(--ink); font-size: 15px; font-weight: 550; letter-spacing: -.02em; margin-bottom: 4px; }
+.day { margin: 26px 0 4px; }
+.item { display: flex; gap: 16px; align-items: flex-start; padding: 13px 0; border-bottom: 1px solid var(--line); }
+.item:last-child { border-bottom: 0; }
+.item .body { flex: 1; min-width: 0; }
+.item .text { white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.item.open .text { -webkit-line-clamp: none; }
+.item .when { color: var(--muted); font-size: 12px; margin-top: 4px; }
+.item .acts { display: flex; gap: 14px; opacity: 0; transition: opacity .15s ease; padding-top: 2px; }
+.item:hover .acts, .item:focus-within .acts { opacity: 1; }
+.foot { display: flex; justify-content: space-between; margin-top: 24px; color: var(--muted); font-size: 12.5px; }
+.word b { font-weight: 550; } .word .from { color: var(--muted); margin-left: 8px; }
+.note { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-top: 14px;
+  color: var(--muted-ink); font-size: 13px; }
+.voice { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.voice .hint { margin-top: 0; }
+.bar { height: 3px; border-radius: 2px; background: var(--line-strong); margin-top: 12px; overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; background: var(--ink); transition: width .3s ease; }
 </style>
 </head>
 <body>
 <main>
   <header id="top">
-    <div>
-      <h1>yap</h1>
-      <div class="sub">Hold Ctrl+Shift, talk, let go.</div>
-    </div>
-    <div class="right">
-      <span class="meta" id="version"></span>
-      <button class="save" id="save">Save</button>
-    </div>
+    <h1>yap</h1>
+    <nav id="tabs">
+      <button data-tab="history">History</button>
+      <button data-tab="dictionary">Dictionary</button>
+      <button data-tab="settings">Settings</button>
+    </nav>
   </header>
 
-  <section id="engine-sec" class="hidden">
-    <div class="label"><span class="meta">Engine</span></div>
-    <div class="opts row two" data-group="mode">
-      <button class="chip" data-v="online">Groq</button>
-      <button class="chip" data-v="offline">Fully offline</button>
-    </div>
-    <div class="hint" id="mode-hint"></div>
-  </section>
+  <div id="login-note" class="note hidden">Log out and back in once. Then yap can put text back where you started, even if you've switched tabs.</div>
 
-  <section id="key-sec">
-    <div class="label"><span class="meta">Groq API key</span><a data-url="https://console.groq.com/keys">Get a free key</a></div>
+  <div data-page="history" class="hidden">
+    <input id="search" placeholder="Search what you've said" spellcheck="false">
+    <div id="list"></div>
+    <div class="foot" id="history-foot"><span>Only stored on this computer</span><button class="link" id="clear">Clear all</button></div>
+  </div>
+
+  <div data-page="dictionary" class="hidden">
     <div class="field">
-      <input id="key" type="password" placeholder="gsk_…" spellcheck="false" autocomplete="off">
-      <button class="btn" id="test">Test</button>
+      <input id="word" placeholder="Word or name" spellcheck="false">
+      <input id="sounds" placeholder="Often heard as (optional)" spellcheck="false">
+      <button class="solid" id="add">Add</button>
     </div>
-    <div class="status" id="key-status">Free, no card needed. Sign in, create a key, paste it here.</div>
-  </section>
+    <div class="hint">yap spells these your way. If it keeps hearing "grok, grock" instead of Groq, add both.</div>
+    <div id="words" style="margin-top:14px"></div>
+  </div>
 
-  <section>
-    <div class="label"><span class="meta">How you talk</span></div>
-    <div class="opts row" data-group="style">
-      <button class="chip" data-v="plain">English</button>
-      <button class="chip" data-v="casual">Slang</button>
-      <button class="chip" data-v="hinglish">Hinglish</button>
-      <button class="chip" data-v="custom">Custom</button>
-    </div>
-    <textarea id="custom" class="hidden" placeholder="A sentence or two the way you talk, e.g. Nah bro, ngl that's lowkey mid, fr."></textarea>
-    <div class="hint" id="style-hint"></div>
-  </section>
+  <div data-page="settings" class="hidden">
+    <section id="key-sec" style="margin-top:0">
+      <div class="label"><span class="meta">Groq API key</span><a data-url="https://console.groq.com/keys">Get a free key</a></div>
+      <div class="field">
+        <input id="key" type="password" placeholder="gsk_…" spellcheck="false" autocomplete="off">
+        <button class="btn" id="test">Test</button>
+      </div>
+      <div class="status" id="key-status">Free, no card needed. Sign in, create a key, paste it here.</div>
+    </section>
 
-  <section id="clean-sec">
-    <div class="label"><span class="meta">Clean-up</span></div>
-    <div class="opts row three" data-group="clean">
-      <button class="chip" data-v="smart">Smart</button>
-      <button class="chip" data-v="light">Light</button>
-      <button class="chip" data-v="off">Off</button>
-    </div>
-    <div class="hint" id="clean-hint"></div>
-  </section>
+    <section id="voice-sec" class="hidden">
+      <div class="label"><span class="meta">Voice on this computer</span></div>
+      <div class="voice"><div class="hint" id="voice-hint"></div><button class="btn" id="voice-btn" style="padding:8px 14px"></button></div>
+      <div class="bar hidden" id="voice-bar"><i></i></div>
+    </section>
 
-  <section>
-    <div class="label"><span class="meta">Also copy to clipboard</span></div>
-    <div class="opts row two" data-group="clip">
-      <button class="chip" data-v="off">Off</button>
-      <button class="chip" data-v="on">On</button>
-    </div>
-    <div class="hint" id="clip-hint"></div>
-  </section>
+    <section id="engine-sec" class="hidden">
+      <div class="label"><span class="meta">Where your voice is transcribed</span></div>
+      <div class="opts row two" data-group="mode">
+        <button class="chip" data-v="online">Automatic</button>
+        <button class="chip" data-v="offline">Only on this computer</button>
+      </div>
+      <div class="hint" id="mode-hint"></div>
+    </section>
 
-  <section>
-    <div class="label"><span class="meta">What you talk about</span><span class="meta" style="opacity:.6">Optional</span></div>
-    <input id="context" placeholder="e.g. Python, Groq and AI agents. Helps with jargon." spellcheck="false">
-  </section>
+    <section>
+      <div class="label"><span class="meta">How you talk</span></div>
+      <div class="opts row" data-group="style">
+        <button class="chip" data-v="plain">English</button>
+        <button class="chip" data-v="casual">Slang</button>
+        <button class="chip" data-v="hinglish">Hinglish</button>
+        <button class="chip" data-v="custom">Custom</button>
+      </div>
+      <textarea id="custom" class="hidden" placeholder="A sentence or two the way you talk, e.g. Nah bro, ngl that's lowkey mid, fr."></textarea>
+      <div class="hint" id="style-hint"></div>
+    </section>
 
+    <section id="clean-sec">
+      <div class="label"><span class="meta">Clean-up</span></div>
+      <div class="opts row three" data-group="clean">
+        <button class="chip" data-v="smart">Smart</button>
+        <button class="chip" data-v="light">Light</button>
+        <button class="chip" data-v="off">Off</button>
+      </div>
+      <div class="hint" id="clean-hint"></div>
+    </section>
 
+    <section>
+      <div class="label"><span class="meta">What you talk about</span><span class="meta" style="opacity:.6">Optional</span></div>
+      <input id="context" placeholder="e.g. college applications, Python, cricket" spellcheck="false">
+    </section>
+
+    <section id="hotkey-sec" class="hidden">
+      <div class="label"><span class="meta">Hold to talk</span></div>
+      <div class="opts row" data-group="hotkey">
+        <button class="chip" data-v="ctrl+shift">Ctrl + Shift</button>
+        <button class="chip" data-v="ctrl+alt">Ctrl + Alt</button>
+        <button class="chip" data-v="ctrl+super">Ctrl + Super</button>
+        <button class="chip" data-v="right ctrl">Right Ctrl</button>
+      </div>
+      <div class="hint">Press Esc while talking to cancel.</div>
+    </section>
+
+    <section>
+      <div class="label"><span class="meta">Also copy to clipboard</span></div>
+      <div class="opts row two" data-group="clip">
+        <button class="chip" data-v="off">Off</button>
+        <button class="chip" data-v="on">On</button>
+      </div>
+    </section>
+
+    <section>
+      <div class="label"><span class="meta">Keep history</span></div>
+      <div class="opts row two" data-group="history">
+        <button class="chip" data-v="on">On</button>
+        <button class="chip" data-v="off">Off</button>
+      </div>
+      <div class="hint">Saved only on this computer. Switching it off keeps what's already there.</div>
+    </section>
+
+    <div class="foot"><span id="version"></span><span id="saved"></span></div>
+    <button class="solid hidden" id="done" style="width:100%;margin-top:18px;padding:11px" disabled>Start using yap</button>
+  </div>
 </main>
 
 <script>
@@ -167,66 +236,176 @@ function call(method, ...args) {
 }
 
 const $ = s => document.querySelector(s);
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 const STYLE_HINT = {
   plain: "Standard spelling and punctuation.",
   casual: "Keeps words like nah, ngl, gonna and fr as you said them.",
-  hinglish: "Hindi and English mixed, written in Roman script.",
-  custom: "Whisper copies the style of your example.",
-};
-const MODE_HINT = {
-  online: "Fastest and most accurate. Uses the local model when offline.",
-  offline: "Audio never leaves this computer. Slower, English only.",
+  hinglish: "Hindi and English mixed, written in Roman script. Needs internet.",
+  custom: "yap copies the style of your example.",
 };
 const CLEAN_HINT = {
-  smart: "Fixes corrections, makes lists, formats times and emails.",
+  smart: "Applies corrections, makes lists, formats times and emails.",
   light: "Only removes um, uh and repeated words.",
-  off: "Types exactly what Whisper hears.",
+  off: "Exactly what you said.",
 };
 const state = {};
+let words = [], items = [], loaded = false;
 
+/* ---------- tabs ---------- */
+function show(tab) {
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+  document.querySelectorAll("[data-page]").forEach(p => p.classList.toggle("hidden", p.dataset.page !== tab));
+  scrollTo(0, 0);
+  if (tab === "history") loadHistory();
+}
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => show(b.dataset.tab));
+
+/* ---------- history ---------- */
+async function loadHistory() { items = await call("history"); drawHistory(); }
+function dayName(d) {
+  const today = new Date(); const days = Math.round((new Date(today.toDateString()) - new Date(d.toDateString())) / 864e5);
+  return days === 0 ? "Today" : days === 1 ? "Yesterday" : d.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+}
+function copy(text) {
+  const t = el("textarea"); t.value = text; t.style.cssText = "position:fixed;opacity:0"; document.body.append(t);
+  t.select(); document.execCommand("copy"); t.remove();
+}
+function drawHistory() {
+  const q = $("#search").value.trim().toLowerCase(), list = $("#list"); list.replaceChildren();
+  const found = items.filter(i => !q || i.text.toLowerCase().includes(q));
+  $("#search").classList.toggle("hidden", !items.length); $("#history-foot").classList.toggle("hidden", !items.length);
+  if (!found.length) {
+    const e = el("div", "empty"); e.append(el("b", "", items.length ? "Nothing found" : "Nothing here yet"),
+      items.length ? "Try another word." : `Hold ${state.keys || "Ctrl + Shift"}, talk, let go.`); list.append(e); return;
+  }
+  let day = "";
+  for (const i of found) {
+    const d = new Date(i.t * 1000), name = dayName(d);
+    if (name !== day) { day = name; list.append(el("div", "meta day", name)); }
+    const row = el("div", "item"), body = el("div", "body"), acts = el("div", "acts");
+    const time = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+    body.append(el("div", "text", i.text), el("div", "when", i.app ? `${time} · ${i.app}` : time));
+    body.onclick = () => { if (!String(getSelection())) row.classList.toggle("open"); };
+    const c = el("button", "link", "Copy"), x = el("button", "link", "Delete");
+    c.onclick = () => { copy(i.text); c.textContent = "Copied"; setTimeout(() => c.textContent = "Copy", 1200); };
+    x.onclick = async () => { await call("delete_history", i.t); items = items.filter(o => o !== i); drawHistory(); };
+    acts.append(c, x); row.append(body, acts); list.append(row);
+  }
+}
+$("#search").oninput = drawHistory;
+$("#clear").onclick = async () => {
+  const b = $("#clear");
+  if (b.dataset.sure) { await call("delete_history"); items = []; drawHistory(); }
+  b.dataset.sure = b.dataset.sure ? "" : "1"; b.textContent = b.dataset.sure ? "Delete everything?" : "Clear all";
+  setTimeout(() => { b.dataset.sure = ""; b.textContent = "Clear all"; }, 3000);
+};
+
+/* ---------- dictionary ---------- */
+function drawWords() {
+  const box = $("#words"); box.replaceChildren();
+  if (!words.length) { const e = el("div", "empty"); e.append(el("b", "", "No words yet"), "Names, brands and jargon yap should get right."); box.append(e); }
+  words.forEach((w, n) => {
+    const row = el("div", "item word"), body = el("div", "body"), acts = el("div", "acts"), x = el("button", "link", "Remove");
+    body.append(el("b", "", w.word)); if (w.sounds) body.append(el("span", "from", "heard as " + w.sounds));
+    x.onclick = () => { words.splice(n, 1); save({ dictionary: words }); drawWords(); };
+    acts.append(x); row.append(body, acts); box.append(row);
+  });
+}
+function addWord() {
+  const word = $("#word").value.trim(), sounds = $("#sounds").value.trim();
+  if (!word) { $("#word").focus(); return; }
+  words = [{ word, sounds }, ...words.filter(w => w.word.toLowerCase() !== word.toLowerCase())];
+  $("#word").value = $("#sounds").value = ""; $("#word").focus(); save({ dictionary: words }); drawWords();
+}
+$("#add").onclick = addWord;
+for (const id of ["#word", "#sounds"]) $(id).onkeydown = e => { if (e.key === "Enter") addWord(); };
+
+/* ---------- settings: every change is saved right away ---------- */
+let savedTimer;
+async function save(change) {
+  if (!loaded) return;
+  await call("save", change);
+  $("#saved").textContent = "Saved"; clearTimeout(savedTimer); savedTimer = setTimeout(() => $("#saved").textContent = "", 1500);
+}
+function modeHint() {
+  const off = state.mode === "offline", v = state.voice === "ready";
+  $("#mode-hint").textContent = off ? "Audio never leaves this computer. No Smart clean-up."
+    : v ? "Groq and this computer race, and the first good answer wins." : "Uses Groq.";
+}
 function pick(group, v) {
   state[group] = v;
   document.querySelectorAll(`[data-group="${group}"] > button`).forEach(b => b.classList.toggle("on", b.dataset.v === v));
   if (group === "style") { $("#custom").classList.toggle("hidden", v !== "custom"); $("#style-hint").textContent = STYLE_HINT[v]; }
   if (group === "clean") $("#clean-hint").textContent = CLEAN_HINT[v];
-  if (group === "clip") $("#clip-hint").textContent = v === "on"
-    ? "Typed and copied, so you can paste it again with Ctrl+V." : "Only typed. Your clipboard is left alone.";
-  if (group === "mode") { const off = v === "offline"; $("#mode-hint").textContent = MODE_HINT[v];
-    $("#key-sec").style.opacity = off ? .4 : 1; $("#key").disabled = off;
-    $("#clean-sec").style.opacity = off ? .4 : 1; }
+  if (group === "hotkey") state.keys = $(`[data-group="hotkey"] [data-v="${v}"]`).textContent;
+  if (group === "mode") { modeHint(); const off = v === "offline";
+    $("#key-sec").style.opacity = $("#clean-sec").style.opacity = off ? .4 : 1; }
+  if (group === "style") save({ style: v, custom: $("#custom").value.trim() }); else save({ [group]: v });
 }
 document.querySelectorAll("[data-group]").forEach(g =>
   g.querySelectorAll("button").forEach(b => b.onclick = () => pick(g.dataset.group, b.dataset.v)));
 document.querySelectorAll("a[data-url]").forEach(a => a.onclick = () => call("open_url", a.dataset.url));
+let typing;
+function onType(id, fn) { $(id).oninput = () => { clearTimeout(typing); typing = setTimeout(fn, 500); }; $(id).onchange = () => { clearTimeout(typing); fn(); }; }
+onType("#context", () => save({ context: $("#context").value.trim() }));
+onType("#custom", () => save({ style: "custom", custom: $("#custom").value.trim() }));
 
 function status(text, cls) { const s = $("#key-status"); s.textContent = text; s.className = "status " + (cls || ""); }
-
-$("#test").onclick = async () => {
-  status("Checking…");
-  const err = await call("test_key", $("#key").value.trim());
-  err ? status(err, "err") : status("✓ Key works", "ok");
-};
-
-$("#save").onclick = async () => {
+let checked = "";
+async function testKey() {
   const key = $("#key").value.trim();
-  if (state.mode !== "offline" && !key) { status("Paste your Groq key first.", "err"); $("#key").focus(); return; }
-  $("#save").textContent = "Saving…";
-  await call("save", { key, mode: state.mode, style: state.style, custom: $("#custom").value.trim(),
-                       clean: state.clean, clip: state.clip, context: $("#context").value.trim() });
-  $("#save").textContent = "Saved ✓";
-  setTimeout(() => call("close"), 450);
+  if (key === checked) return;
+  checked = key;
+  if (!key) { status("Paste your key first."); save({ key }); return; }
+  status("Checking…");
+  const err = await call("test_key", key);
+  if (key !== $("#key").value.trim()) return;
+  err ? status(err, "err") : status("✓ Key works", "ok");
+  if (!/rejected/i.test(err || "")) { save({ key }); $("#done").disabled = false; }  // offline: keep it anyway
+}
+onType("#key", testKey);
+$("#test").onclick = () => { checked = null; testKey(); };
+$("#done").onclick = () => call("close");
+
+/* ---------- the voice model ---------- */
+let polling;
+function drawVoice(p) {
+  state.voice = p.state;
+  const text = { none: p.percent ? "The download was interrupted. It continues where it stopped." : "Faster, works offline, and shows your words while you talk. 510 MB, uses about 800 MB of memory while dictating.",
+    downloading: `Downloading… ${p.percent}%`, ready: "Ready. Works offline and shows your words while you talk.", error: p.error || "Something went wrong." }[p.state];
+  $("#voice-hint").textContent = text;
+  const b = $("#voice-btn"); b.textContent = { none: p.percent ? "Continue" : "Download", ready: "Remove", error: "Try again" }[p.state] || ""; b.classList.toggle("hidden", p.state === "downloading");
+  $("#voice-bar").classList.toggle("hidden", p.state !== "downloading"); $("#voice-bar i").style.width = p.percent + "%";
+  $("#engine-sec").classList.toggle("hidden", p.state !== "ready" && !state.offline_option && state.mode !== "offline");
+  if (p.state === "ready") $("#done").disabled = false;
+  modeHint(); clearTimeout(polling);
+  if (p.state === "downloading") polling = setTimeout(async () => drawVoice(await call("voice")), 700);
+}
+$("#voice-btn").onclick = async () => {
+  const removing = state.voice === "ready";
+  await call(removing ? "voice_remove" : "voice_download");
+  if (removing && state.mode === "offline") pick("mode", "online");
+  drawVoice(removing ? await call("voice") : { state: "downloading", percent: 0 });
 };
+
 addEventListener("scroll", () => $("#top").classList.toggle("scrolled", scrollY > 4), { passive: true });
 document.addEventListener("keydown", e => { if (e.key === "Escape") call("close"); });
+addEventListener("focus", () => { if (loaded && !$('[data-page="history"]').classList.contains("hidden")) loadHistory(); });
 
 async function init() {
   const s = await call("state");
-  $("#key").value = s.key; $("#context").value = s.context; $("#custom").value = s.custom;
-  $("#version").textContent = "v" + s.version;
-  if (s.offline_option) $("#engine-sec").classList.remove("hidden");
-  pick("mode", s.mode); pick("style", s.style); pick("clean", s.clean); pick("clip", s.clip); 
-  if (!s.key && s.mode !== "offline") $("#key").focus();
-  document.body.classList.add("ready");  // fade the filled-in form in
+  $("#key").value = checked = s.key; $("#context").value = s.context; $("#custom").value = s.custom;
+  $("#version").textContent = "yap " + s.version;
+  words = s.dictionary; state.offline_option = s.offline_option;
+  for (const g of ["mode", "style", "clean", "clip", "history", "hotkey"]) pick(g, s[g]);
+  if (s.linux) $("#hotkey-sec").classList.remove("hidden");
+  if (s.voice) { $("#voice-sec").classList.remove("hidden"); drawVoice(s.voice); }
+  else if (s.offline_option) $("#engine-sec").classList.remove("hidden");
+  $("#login-note").classList.toggle("hidden", !s.needs_login);
+  drawWords(); loaded = true;
+  if (s.first_run) { $("#done").classList.remove("hidden"); show("settings"); $("#key").focus(); }
+  else { items = await call("history"); show("history"); }
+  document.body.classList.add("ready");  // fade the filled-in window in
   call("ready");
 }
 if (window.pywebview) init(); else window.addEventListener("pywebviewready", init);

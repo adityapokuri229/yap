@@ -11,9 +11,11 @@ jobs:
         with: { python-version: "3.12" }
       - run: pip install numpy
       - name: Compile
-        run: python -m py_compile whisper_core.py yap.py yap_settings.py updater.py && python -m py_compile yap
+        run: python -m py_compile *.py yap && node --check --input-type=module < extension/extension.js
       - name: Shell syntax
         run: bash -n install.sh && sh -n update.sh
+      - name: Tests
+        run: python tests/test_core.py
       - name: Core self-test
         run: |
           python - <<'PY'
