@@ -14,93 +14,151 @@
 <link rel="preload" href="inter.woff2" as="font" type="font/woff2" crossorigin>
 <style>
 @font-face{font-family:Inter;src:url(inter.woff2) format("woff2");font-weight:100 900;font-display:swap}
-:root{--ink:#f4f4f5;--soft:#a3a7ae;--dim:#868a92;--line:#2a2d33;--ease:cubic-bezier(.32,.72,0,1);color-scheme:dark}
+:root{--bg:#0a0b0d;--ink:#f4f4f5;--soft:#a3a7ae;--dim:#868a92;--line:#2a2d33;--ease:cubic-bezier(.32,.72,0,1);color-scheme:dark}
 *{box-sizing:border-box;margin:0}
 html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
-body{background:#0a0b0d;color:var(--ink);font:17px/1.5 Inter,system-ui,-apple-system,sans-serif;letter-spacing:-.011em;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+body{background:var(--bg);color:var(--ink);font:17px/1.5 Inter,system-ui,-apple-system,sans-serif;letter-spacing:-.011em;-webkit-font-smoothing:antialiased;overflow-x:clip}
 a{color:inherit}
+button{font:inherit;letter-spacing:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit}
 :focus-visible{outline:2px solid #fff;outline-offset:3px;border-radius:8px}
 .in{width:min(1120px,100% - 40px);margin-inline:auto}
-header{display:flex;align-items:center;justify-content:space-between;padding:24px 0}
+.ic{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+header{position:sticky;top:0;z-index:5;background:var(--bg)}header::after{content:"";position:absolute;inset:100% 0 auto;height:36px;background:linear-gradient(var(--bg),transparent);pointer-events:none}
+header .in{display:flex;align-items:center;justify-content:space-between;padding:16px 0}
 header a{text-decoration:none}
-.logo{font-size:28px;font-weight:700;letter-spacing:-.04em}
+.logo{font-size:28px;font-weight:700;letter-spacing:-.04em;line-height:1.2}
 nav{display:flex;gap:26px;font-size:15px;font-weight:500;color:var(--soft)}
 nav a{transition:color .2s}nav a:hover{color:#fff}
-.hero{background:radial-gradient(70% 62% at 50% 62%,#262a31 0,#14161a 55%,#0a0b0d 100%)}
-#talk{display:block;width:min(900px,100%);height:auto;margin:10px auto 0;font-family:Inter,system-ui,sans-serif}
+
+.hero{padding:44px 0 0;background:radial-gradient(58% 46% at 50% 42%,#262a31 0,#14161a 55%,#0a0b0d 100%)}
+#talk{display:block;width:min(900px,100%);height:auto;margin:0 auto;font-family:Inter,system-ui,sans-serif}
 #talk .t{font-size:88px;font-weight:600;letter-spacing:-3.4px}
-h1{text-align:center;font-size:clamp(24px,3.4vw,34px);font-weight:600;letter-spacing:-.03em;line-height:1.25;margin-top:26px}
+h1{text-align:center;font-size:clamp(24px,3.4vw,34px);font-weight:600;letter-spacing:-.03em;line-height:1.25;margin-top:34px}
 .lead{text-align:center;color:var(--soft);margin-top:8px}
-.get{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:34px}
+.get{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:40px}
 .get a{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:18px 20px 18px 22px;border-radius:20px;border:1.5px solid #34373e;background:linear-gradient(#1d1f24,#121316);text-decoration:none;transition:border-color .2s,transform .35s var(--ease)}
-.get a:hover{border-color:#6b7079;transform:translateY(-2px)}
-.get a:active{transform:scale(.98)}
+.get a:hover{border-color:#6b7079;transform:translateY(-2px)}.get a:active{transform:scale(.98)}
 .get b{display:block;font-size:22px;font-weight:650;letter-spacing:-.03em;line-height:1.2}
 .get small{color:var(--soft);font-size:15px}
 .get svg{width:36px;height:36px;flex:none;border-radius:50%;background:var(--ink);stroke:#0b0c0e;padding:8px}
-.get .mine{background:var(--ink);color:#0b0c0e;border-color:var(--ink)}
-.get .mine small{color:#565a63}.get .mine svg{background:#0b0c0e;stroke:#fff}
-.cmd{display:flex;align-items:center;gap:12px;margin:14px auto 0;padding:8px 8px 8px 20px;border:1.5px solid var(--line);border-radius:16px;background:#0e0f12}
-.cmd span{color:var(--soft);font-size:15px;white-space:nowrap}
+.get .mine{background:var(--ink);color:#0b0c0e;border-color:var(--ink)}.get .mine small{color:#565a63}.get .mine svg{background:#0b0c0e;stroke:#fff}
+.key{text-align:center;color:var(--dim);font-size:15px;padding:22px 0 0}
+
+section{padding:clamp(110px,17vw,200px) 0 0;scroll-margin-top:clamp(-100px,-7vw,-20px)}
+h2{font-size:clamp(36px,6vw,68px);font-weight:650;letter-spacing:-.042em;line-height:1.04;text-wrap:balance}
+.sub{font-size:clamp(17px,2vw,21px);color:var(--soft);margin-top:16px;letter-spacing:-.015em;max-width:34em}
+.pick{display:inline-flex;flex-wrap:wrap;gap:4px;padding:4px;border:1.5px solid var(--line);border-radius:99px;background:#0e0f12}
+.pick button{padding:8px 18px;border-radius:99px;font-size:15px;font-weight:550;color:var(--soft);transition:color .2s,background .25s}
+.pick button:hover{color:#fff}.pick [aria-pressed=true]{background:var(--ink);color:#0b0c0e}
+
+/* say it, then watch it get tidied */
+#say{text-align:center}#say .sub{margin-inline:auto}
+#line{margin:clamp(44px,6vw,76px) auto 0;height:4.1em;max-width:17.5em;display:flex;align-items:center;justify-content:center;font-size:clamp(30px,5.3vw,60px);font-weight:620;letter-spacing:-.038em;line-height:1.24}
+#sayPick{margin-top:34px}
+#words{display:block}
+#words .w{display:inline-block;white-space:pre;color:#868a92;transition:color .45s,opacity .22s}
+#words .w.off{opacity:0}
+#words .x{position:relative}
+#words .x::after{content:"";position:absolute;left:0;right:.24em;top:54%;height:.065em;border-radius:1em;background:#868a92;transform:scaleX(0);transform-origin:left;transition:transform .32s var(--ease)}
+#words .x.cut{color:#565a63}#words .x.cut::after{transform:none}
+#words.done .w{color:var(--ink)}
+#words.list{text-align:left}
+#words .new{display:inline-block;white-space:pre}
+
+/* the race */
+.race{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(30px,6vw,90px);align-items:end;margin-top:clamp(36px,5vw,64px)}
+.n{font-size:clamp(120px,21vw,264px);font-weight:650;letter-spacing:-.065em;line-height:.82;font-variant-numeric:tabular-nums;margin-left:-.04em;white-space:nowrap}
+.n small{font-size:.22em;letter-spacing:-.04em;font-weight:600;color:var(--soft);margin-left:.2em}
+.lane{padding:20px 0 0}.lane p{display:flex;justify-content:space-between;color:var(--soft);font-weight:550}.lane p b{font-weight:550;font-variant-numeric:tabular-nums}
+.lane.y p{color:#fff}
+.lane div{height:12px;border-radius:99px;background:#17191d;margin-top:10px;overflow:hidden}
+.lane i{display:block;height:100%;border-radius:99px;background:#565a63;transform-origin:left;width:100%}
+.lane.y i{background:var(--ink)}
+.fine{color:var(--dim);font-size:15px;margin-top:34px;max-width:46em}
+.rowhead{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:24px}
+
+/* the route your voice takes */
+#route{position:relative;display:grid;grid-template-columns:1fr 1.18fr 1fr;gap:34px clamp(50px,9vw,130px);margin-top:clamp(44px,6vw,72px);align-items:center}
+#route>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+#route path{fill:none;stroke:#2a2d33;stroke-width:1.5;transition:stroke .4s}
+#route path.on{stroke:#565a63}
+#route path.lit{stroke:#fff;stroke-width:2;transition:none}
+.node{position:relative;padding:20px 22px;border-radius:20px;border:1.5px solid var(--line);background:#101114;transition:opacity .5s,background .35s,color .35s,border-color .35s}
+.node b{display:flex;align-items:center;gap:12px;font-size:20px;font-weight:620;letter-spacing:-.028em;line-height:1.3}.node svg{width:21px;height:21px}
+.node p{color:var(--soft);font-size:15.5px;line-height:1.42;margin-top:6px;transition:color .35s}
+.node.out{opacity:.34}
+.node.hit{background:var(--ink);border-color:var(--ink);color:#0b0c0e}.node.hit p{color:#565a63}
+.node.miss{border-style:dashed;border-color:#565a63}
+
+/* yap's window, for real */
+.try{display:grid;grid-template-columns:minmax(0,1fr) 440px;gap:clamp(40px,8vw,110px);align-items:center}
+#about{min-height:6.2em;margin-top:40px;padding-left:22px;border-left:2px solid var(--line)}
+#about b{display:block;font-size:22px;font-weight:620;letter-spacing:-.028em}#about p{color:var(--soft);font-size:18px;margin-top:4px;max-width:25em}
+.stage{perspective:1400px}
+.win{height:618px;border-radius:16px;background:#08090a;box-shadow:0 0 0 1px #26292f,0 40px 100px rgba(0,0,0,.65),0 0 140px rgba(120,130,150,.10);font-size:14px;line-height:1.45;overflow:hidden;display:flex;flex-direction:column}
+.bar{display:flex;align-items:center;height:52px;padding:0 14px 0 20px;flex:none}
+.bar strong{font-size:21px;font-weight:700;letter-spacing:-.04em;margin-right:auto}
+.bar button{padding:6px 10px;border-radius:8px;font-weight:500;font-size:13.5px;color:#b6b9bf;transition:background .15s}.bar button:hover{background:#17181c;color:#fff}
+.bar .bk{padding:5px;margin:0 10px 0 -6px;line-height:0}.bar .bk svg{width:18px;height:18px}
+.pg{padding:6px 20px;flex:1;transition:opacity .16s}
+.fade{opacity:0}
+[hidden]{display:none!important}
+.field{display:flex;align-items:center;gap:16px;height:50px;padding:0 22px;border:1px solid #2e3136;border-radius:26px;background:#111215;font-size:15px;font-weight:500}
+.wv{display:flex;align-items:center;gap:3px;height:18px}.wv i{width:3px;height:16px;border-radius:2px;background:var(--ink);transform:scaleY(var(--h))}
+.talking .wv i{animation:v .5s ease-in-out infinite alternate}.wv i:nth-child(2n){animation-delay:-.31s!important}.wv i:nth-child(3){animation-delay:-.17s!important}
+@keyframes v{from{transform:scaleY(.3)}to{transform:scaleY(1.1)}}
+.un{color:var(--dim);font-size:12.5px;padding:9px 4px 17px}
+.set{border:1px solid #1f2125;border-radius:14px;background:#111215;margin-bottom:16px;overflow:hidden}
+.r{display:flex;align-items:center;gap:14px;width:100%;min-height:47px;padding:0 14px;position:relative;font-weight:500;white-space:nowrap;transition:background .15s}
+.r+.r::before{content:"";position:absolute;top:0;left:46px;right:0;height:1px;background:#1f2125}
+.r:hover{background:rgba(255,255,255,.03)}.r .ic{width:18px;height:18px;opacity:.72}
+.r span{margin-left:auto;color:var(--dim);font-size:13px;font-weight:400;display:flex;align-items:center;gap:4px}.r span .ic{width:16px;height:16px;opacity:.55}
+.r u{width:46px;height:24px;border-radius:99px;background:#2a2c31;position:relative;flex:none;transition:background .2s}
+.r u::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#9b9ea6;transition:transform .28s cubic-bezier(.3,1.2,.5,1),background .2s}
+.r[aria-checked=true] u{background:var(--ink)}.r[aria-checked=true] u::after{background:#08090a;transform:translateX(22px)}
+.r[aria-disabled=true]{cursor:default}.r[aria-disabled=true] u{opacity:.45}
+.hs{display:block;width:100%;padding:12px 14px;transition:background .15s}.hs+.hs{border-top:1px solid #1f2125}.hs:hover{background:rgba(255,255,255,.03)}.hs small{display:block;color:var(--dim);font-size:12.5px;margin-top:3px}
+.srch{width:100%;font:inherit;color:var(--ink);background:#111215;border:1px solid #2e3136;border-radius:10px;height:40px;padding:0 14px;margin-bottom:16px}.srch::placeholder{color:#777b83}
+
+/* first start */
+.os{display:grid;grid-template-columns:minmax(0,1fr);margin-top:clamp(34px,5vw,56px)}
+.os>div{grid-area:1/1;transition:opacity .35s,transform .5s var(--ease),visibility .35s}
+.js .os>div:not(.show){opacity:0;visibility:hidden;transform:translateY(10px)}
+.os ol{list-style:none;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(24px,5vw,60px);counter-reset:s}
+.os li{counter-increment:s;color:var(--soft);font-size:18px;line-height:1.45}
+.os li::before{content:counter(s);display:block;font-size:clamp(52px,7vw,84px);font-weight:650;letter-spacing:-.05em;line-height:1;color:#3a3e46;margin-bottom:14px}
+.os li b{color:var(--ink);font-weight:570}
+.cmd{display:flex;align-items:center;gap:12px;margin-top:34px;padding:8px 8px 8px 20px;border:1.5px solid var(--line);border-radius:16px;background:#0e0f12}
 .cmd code{flex:1;min-width:0;overflow-x:auto;white-space:nowrap;font:14.5px/1.6 ui-monospace,"SF Mono",Menlo,Consolas,monospace;letter-spacing:0;scrollbar-width:none}
-button{font:600 15px Inter,sans-serif;letter-spacing:-.01em;color:var(--ink);background:#22252a;border:0;border-radius:10px;padding:10px 16px;cursor:pointer;transition:background .2s}
-button:hover{background:#30343b}
-.key{text-align:center;color:var(--dim);font-size:15px;padding:20px 0 84px}
-section{margin-bottom:28px}
-.card{position:relative;padding:50px 48px;border-radius:28px;border:1.5px solid var(--line);background:radial-gradient(75% 90% at 50% 104%,#262a31 0,#14161a 50%,#0b0c0e 100%);overflow:hidden}
-h2{font-size:clamp(31px,4.4vw,46px);font-weight:650;letter-spacing:-.035em;line-height:1.1}
-.sub{font-size:clamp(17px,2vw,21px);color:var(--soft);margin-top:12px;letter-spacing:-.015em}
-.says{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:32px}
-.b{padding:24px 26px;border:1.5px solid #2e3138;border-radius:20px;background:rgba(28,30,35,.72)}
-.b i{float:right;font-style:normal;font-size:14px;font-weight:550;color:var(--soft);border:1.5px solid #34373e;border-radius:20px;padding:2px 11px;margin:0 0 8px 14px}
-.b p{color:var(--dim);font-size:18px;line-height:1.42}
-s{color:#6b7079;text-decoration-color:#868a92;text-decoration-thickness:2px}
-.b strong{display:block;font-size:clamp(21px,2.4vw,26px);font-weight:600;letter-spacing:-.028em;line-height:1.28;margin-top:12px}
-.speed{display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:center;margin-top:26px}
-.n{font-size:clamp(110px,17vw,196px);font-weight:650;letter-spacing:-.06em;line-height:1}
-.n small{font-size:.3em;letter-spacing:-.04em;font-weight:600;color:var(--soft);margin-left:.15em}
-.speed>div>p{font-size:21px;line-height:1.4;color:#c9ccd2;letter-spacing:-.02em;max-width:20em;margin-top:10px}
-dl{display:grid;gap:6px}
-dt{color:var(--soft);margin:0 0 6px}dt b{color:var(--ink);font-weight:600}dt:not(:first-child){margin-top:20px}
-dd{display:flex;align-items:center;gap:12px;margin:0;font-weight:550;white-space:nowrap;color:var(--soft)}
-dd::before{content:"";height:34px;width:calc((100% - 82px)*var(--v)/628);background:#565a63;border-radius:0 6px 6px 0;transform-origin:left;transition:transform .9s var(--ease)}
-dd.y{color:#fff}dd.y::before{background:var(--ink)}
-.js dl.wait dd::before{transform:scaleX(0)}
-.lg{display:flex;flex-wrap:wrap;gap:6px 24px;color:var(--soft);font-size:15px;margin-top:20px}
-.lg span::before{content:"";display:inline-block;width:13px;height:13px;border-radius:4px;background:#565a63;margin-right:9px;vertical-align:-1px}.lg .y::before{background:var(--ink)}
-.fine{color:var(--dim);font-size:15px;margin-top:30px}
-.arch{display:block;width:100%;height:auto;border-radius:28px}
-.steps{display:none}
-.wins{padding-bottom:0}
-.shots{display:flex;justify-content:center;gap:clamp(24px,5vw,60px);margin:44px 0 50px}
-.shots img{width:min(47%,420px);height:auto;border-radius:14px;box-shadow:0 0 0 1px #26292f,0 28px 70px rgba(0,0,0,.6)}
-.start{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:32px}
-.start h3{font-size:21px;font-weight:620;letter-spacing:-.028em;margin-bottom:8px}
-.start .b p{color:var(--soft);font-size:16.5px;line-height:1.5}.start .b p b{color:var(--ink);font-weight:550}
-.end{text-align:center;padding:76px 0 60px}
-.end .go{display:inline-block;margin-top:26px;padding:15px 28px;border-radius:16px;background:var(--ink);color:#0b0c0e;font-weight:600;text-decoration:none;transition:transform .35s var(--ease)}.end .go:hover{transform:translateY(-2px)}
-footer{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 26px;padding:26px 0 44px;border-top:1px solid #1b1d21;color:var(--soft);font-size:15px}
+.cmd button{font-weight:600;font-size:15px;background:#22252a;border-radius:10px;padding:10px 16px;transition:background .2s}.cmd button:hover{background:#30343b}
+
+.end{text-align:center;padding:clamp(130px,20vw,230px) 0 clamp(90px,13vw,150px);background:radial-gradient(50% 42% at 50% 56%,#262a31 0,#14161a 55%,#0a0b0d 100%)}
+.end h2{font-size:clamp(48px,10vw,124px)}
+.go{display:inline-block;margin-top:36px;padding:16px 30px;border-radius:18px;background:var(--ink);color:#0b0c0e;font-weight:600;text-decoration:none;transition:transform .35s var(--ease)}.go:hover{transform:translateY(-2px)}
+footer{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 26px;padding:26px 0 44px;color:var(--soft);font-size:15px}
 footer a{text-decoration:none}footer a:hover{color:#fff}
-@media(max-width:900px){.get{grid-template-columns:1fr 1fr}.start{grid-template-columns:1fr}}
-@media(max-width:720px){
- nav a:not(:last-child){display:none}
- .card{padding:32px 22px;border-radius:24px}.says,.speed{grid-template-columns:1fr}.speed{gap:30px}
+
+@media(max-width:980px){.try{grid-template-columns:1fr}.stage{width:min(440px,100%);margin-inline:auto}#about{margin-top:28px;min-height:5.2em}}
+@media(max-width:900px){.get{grid-template-columns:1fr 1fr}}
+@media(max-width:760px){
+ nav a:not(:last-child){display:none}.hero{padding-top:34px}
  .get{gap:10px}.get a{padding:14px 12px 14px 16px;border-radius:18px}.get b{font-size:19px}.get small{font-size:13.5px}.get svg{width:30px;height:30px;padding:6px}
- .cmd{flex-wrap:wrap;padding:14px}.cmd code{flex-basis:100%;order:3}.cmd span{flex:1}
- .arch{display:none}.steps{display:block}.steps ol{list-style:none;padding:0;margin-top:26px;display:grid;gap:12px}.steps li{color:var(--soft)}.steps li b{display:block;color:var(--ink);font-size:20px;font-weight:620;letter-spacing:-.028em}
- .shots{flex-direction:column;align-items:center;margin:28px 0 32px}.shots img{width:min(100%,400px)}.key{padding-bottom:56px}
+ #line{height:6.4em}.race{grid-template-columns:1fr}
+ #route{grid-template-columns:1fr;gap:26px}.node{grid-area:auto!important}
+ .os ol{grid-template-columns:1fr;gap:22px}.os li{display:grid;grid-template-columns:44px 1fr;font-size:17px}.os li::before{font-size:38px;margin:0}
+ .pick button{padding:8px 14px}.r{gap:11px;padding:0 12px;font-size:13.5px}.bar{padding-right:8px}
 }
-@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
 </style>
 </head>
 <body>
-<div class="hero"><div class="in">
-<header><a class="logo" href="#top" id="top">yap</a><nav><a href="#speed">Speed</a><a href="#how">How it works</a><a href="#start">First start</a><a href="https://github.com/adityapokuri229/yap">GitHub</a></nav></header>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="tidy" viewBox="0 0 24 24"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" /><path d="M20 2v4" /><path d="M22 4h-4" /><circle cx="4" cy="20" r="2" /></symbol><symbol id="casual" viewBox="0 0 24 24"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" /></symbol><symbol id="clipboard" viewBox="0 0 24 24"><path d="m15 11-3 3 3 3" /><path d="M16 4h2a2 2 0 0 1 2 2v4" /><path d="M20 14h-8" /><path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" /><rect x="8" y="2" width="8" height="4" rx="1" /></symbol><symbol id="back" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11" /></symbol><symbol id="groq" viewBox="0 0 24 24"><path d="M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z" /></symbol><symbol id="offline" viewBox="0 0 24 24"><path d="M12 20h.01" /><path d="M8.5 16.429a5 5 0 0 1 7 0" /><path d="M5 12.859a10 10 0 0 1 5.17-2.69" /><path d="M19 12.859a10 10 0 0 0-2.007-1.523" /><path d="M2 8.82a15 15 0 0 1 4.177-2.643" /><path d="M22 8.82a15 15 0 0 0-11.288-3.764" /><path d="m2 2 20 20" /></symbol><symbol id="shortcut" viewBox="0 0 24 24"><path d="M10 8h.01" /><path d="M12 12h.01" /><path d="M14 8h.01" /><path d="M16 12h.01" /><path d="M18 8h.01" /><path d="M6 8h.01" /><path d="M7 16h10" /><path d="M8 12h.01" /><rect width="20" height="16" x="2" y="4" rx="2" /></symbol><symbol id="names" viewBox="0 0 24 24"><path d="m2 16 4.039-9.69a.5.5 0 0 1 .923 0L11 16" /><path d="M22 9v7" /><path d="M3.304 13h6.392" /><circle cx="18.5" cy="12.5" r="3.5" /></symbol><symbol id="previous" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" /></symbol><symbol id="next" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></symbol><symbol id="mic" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></symbol><symbol id="wave" viewBox="0 0 24 24"><path d="M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3"/></symbol><symbol id="chip" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></symbol></svg>
+<header id="top"><div class="in"><a class="logo" href="#top">yap</a><nav><a href="#say">Tidy up</a><a href="#speed">Speed</a><a href="#how">How it works</a><a href="#window">Try it</a><a href="https://github.com/adityapokuri229/yap">GitHub</a></nav></div></header>
 <main>
+<div class="hero"><div class="in">
 <svg xmlns="http://www.w3.org/2000/svg" id="talk" viewBox="165 100 870 424" role="img">
 <title>yap: you say "Um, so let's meet at 7, sorry, 8, and uh, bring snacks." It types "Let's meet at 8 and bring snacks."</title>
-
-
 <g opacity="0"><animate attributeName="opacity"  values="0;0;1;1;0;0" keyTimes="0.0000;0.0773;0.0973;0.4309;0.4473;1.0000" keySplines=".32 .72 0 1;.32 .72 0 1;.32 .72 0 1;.32 .72 0 1;.32 .72 0 1" calcMode="spline" dur="11.0s" begin="-8.4s" repeatCount="indefinite"/><text class="t" x="244.2" y="184" fill="#9a9ea7">Um, so<animate attributeName="fill"  values="#9a9ea7;#9a9ea7;#5d616a;#5d616a" keyTimes="0.0000;0.4091;0.4227;1.0000" keySplines=".32 .72 0 1;.32 .72 0 1;.32 .72 0 1" calcMode="spline" dur="11.0s" begin="-8.4s" repeatCount="indefinite"/></text><rect x="238.2" y="153" height="5" rx="2.5" width="0" fill="#f4f4f5"><animate attributeName="width"  values="0;0;259.4;259.4" keyTimes="0.0000;0.4091;0.4273;1.0000" keySplines=".32 .72 0 1;.32 .72 0 1;.32 .72 0 1" calcMode="spline" dur="11.0s" begin="-8.4s" repeatCount="indefinite"/></rect></g>
 <g><animateTransform attributeName="transform" type="translate" values="181.0 -48.0;181.0 -48.0;0 0;0 0;181.0 -48.0;181.0 -48.0" keyTimes="0.0000;0.4382;0.4836;0.9682;0.9691;1.0000" keySplines=".32 .72 0 1;.32 .72 0 1;.32 .72 0 1;.32 .72 0 1;.32 .72 0 1" calcMode="spline" dur="11.0s" begin="-8.4s" repeatCount="indefinite"/><text class="t" x="331.1" y="232" fill="#fff">Let's<animate attributeName="opacity"  values="0;0;1;1;0;0" keyTimes="0.0000;0.4427;0.4655;0.9273;0.9591;1.0000" keySplines=".32 .72 0 1;.32 .72 0 1;.32 .72 0 1;.32 .72 0 1;.32 .72 0 1" calcMode="spline" dur="11.0s" begin="-8.4s" repeatCount="indefinite"/><animate attributeName="fill"  values="#9a9ea7;#9a9ea7;#ffffff;#ffffff;#9a9ea7;#9a9ea7" keyTimes="0.0000;0.4273;0.4636;0.9682;0.9691;1.0000" keySplines=".32 .72 0 1;.32 .72 0 1;.32 .72 0 1;.32 .72 0 1;.32 .72 0 1" calcMode="spline" dur="11.0s" begin="-8.4s" repeatCount="indefinite"/></text><text class="t" x="331.1" y="232" fill="#9a9ea7" opacity="0">let's<animate attributeName="opacity"  values="0;0;1;1;0;0" keyTimes="0.0000;0.1224;0.1424;0.4427;0.4655;1.0000" keySplines=".32 .72 0 1;.32 .72 0 1;.32 .72 0 1;.32 .72 0 1;.32 .72 0 1" calcMode="spline" dur="11.0s" begin="-8.4s" repeatCount="indefinite"/><animate attributeName="fill"  values="#9a9ea7;#9a9ea7;#ffffff;#ffffff;#9a9ea7;#9a9ea7" keyTimes="0.0000;0.4273;0.4636;0.9682;0.9691;1.0000" keySplines=".32 .72 0 1;.32 .72 0 1;.32 .72 0 1;.32 .72 0 1;.32 .72 0 1" calcMode="spline" dur="11.0s" begin="-8.4s" repeatCount="indefinite"/></text></g>
 <g><animateTransform attributeName="transform" type="translate" values="153.1 -48.0;153.1 -48.0;0 0;0 0;153.1 -48.0;153.1 -48.0" keyTimes="0.0000;0.4382;0.4836;0.9682;0.9691;1.0000" keySplines=".32 .72 0 1;.32 .72 0 1;.32 .72 0 1;.32 .72 0 1;.32 .72 0 1" calcMode="spline" dur="11.0s" begin="-8.4s" repeatCount="indefinite"/><text class="t" x="523.7" y="232" fill="#fff">meet<animate attributeName="opacity"  values="0;0;1;1;0;0" keyTimes="0.0000;0.1505;0.1705;0.9273;0.9591;1.0000" keySplines=".32 .72 0 1;.32 .72 0 1;.32 .72 0 1;.32 .72 0 1;.32 .72 0 1" calcMode="spline" dur="11.0s" begin="-8.4s" repeatCount="indefinite"/><animate attributeName="fill"  values="#9a9ea7;#9a9ea7;#ffffff;#ffffff;#9a9ea7;#9a9ea7" keyTimes="0.0000;0.4273;0.4636;0.9682;0.9691;1.0000" keySplines=".32 .72 0 1;.32 .72 0 1;.32 .72 0 1;.32 .72 0 1;.32 .72 0 1" calcMode="spline" dur="11.0s" begin="-8.4s" repeatCount="indefinite"/></text></g>
@@ -130,55 +188,195 @@ footer a{text-decoration:none}footer a:hover{color:#fff}
 <a data-os="macos" href="https://github.com/adityapokuri229/yap/releases/latest/download/yap-macos.zip"><span><b>macOS</b><small>Apple chip</small></span><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v15m-6-6 6 6 6-6"/></svg></a>
 <a data-os="macos" href="https://github.com/adityapokuri229/yap/releases/latest/download/yap-macos-intel.zip"><span><b>macOS</b><small>Intel</small></span><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v15m-6-6 6 6 6-6"/></svg></a>
 </div>
-<div class="cmd"><span>Linux, in one line</span><code id="line">curl -fsSL https://raw.githubusercontent.com/adityapokuri229/yap/main/install.sh | bash</code><button id="copy" type="button">Copy</button></div>
 <p class="key">You also need a <a href="https://console.groq.com/keys">free Groq key</a>. No credit card.</p>
 </div></div>
 <div class="in">
-<section class="card"><h2>Talk like you talk</h2><p class="sub">Grey is what you say. White is what yap types.</p>
-<div class="says">
-<div class="b"><i>Slips</i><p>Let's have the meeting at <s>7pm, sorry,</s> 8pm.</p><strong>Let's have the meeting at 8 PM.</strong></div>
-<div class="b"><i>Fillers</i><p><s>Um,</s> so <s>uh</s> I was thinking we could, <s>uh,</s> go tomorrow.</p><strong>So I was thinking we could go tomorrow.</strong></div>
-<div class="b"><i>Lists</i><p>I need to buy bananas, apples.</p><strong>I need to buy:<br>1) Bananas<br>2) Apples</strong></div>
-<div class="b"><i>Hinglish</i><p><s>Ah,</s> kal ka plan cancel ho gaya, <s>um,</s> but I'll come.</p><strong>Kal ka plan cancel ho gaya, but I'll come.</strong></div>
+
+<section id="say"><h2>Talk like you talk</h2><p class="sub">yap types what you meant.</p>
+<div id="line"><span id="words" aria-live="off">Let's have the meeting at 8 PM.</span></div>
+<div class="pick" id="sayPick"><button aria-pressed="true">Slips</button><button aria-pressed="false">Fillers</button><button aria-pressed="false">Lists</button><button aria-pressed="false">Hinglish</button></div>
+</section>
+
+<section id="speed"><div class="rowhead"><h2>Sent while you're<br>still talking</h2><div class="pick" id="racePick"><button aria-pressed="true">16.5 seconds of talking</button><button aria-pressed="false">5 seconds</button></div></div>
+<div class="race" id="race"><div class="n" role="img" aria-label="288 milliseconds"><span id="ms">288</span><small>ms</small></div>
+<div><p class="sub" style="margin:0 0 8px">after you let go, the words are back.</p>
+<div class="lane y"><p>yap <b>288 ms</b></p><div><i></i></div></div><div class="lane"><p>Sending it all at the end <b>588 ms</b></p><div><i></i></div></div></div></div>
+<p class="fine">Shown four times slower. Measured from the end of the recording to Groq's answer, on one laptop at home. Tidy up adds 150 to 300 ms when there is something to fix.</p>
+</section>
+
+<section id="how"><h2>Three ways to hear you</h2><p class="sub">If one model can't answer, the next one does.</p>
+<div class="pick" id="routePick" style="margin-top:30px"><button aria-pressed="true">Any day</button><button aria-pressed="false">Turbo is slow</button><button aria-pressed="false">No internet</button></div>
+<div id="route"><svg aria-hidden="true"></svg>
+<div class="node" data-n="keys" style="grid-area:1/1"><b><svg class="ic"><use href="#mic"/></svg>Keys go down</b><p>The mic opens at once. No first word lost.</p></div>
+<div class="node" data-n="talk" style="grid-area:2/1"><b><svg class="ic"><use href="#wave"/></svg>You talk</b><p>Your voice is already on its way, piece by piece.</p></div>
+<div class="node" data-n="turbo" style="grid-area:1/2"><b><svg class="ic"><use href="#groq"/></svg>Whisper v3 turbo</b><p>The fast one, on Groq. Always goes first.</p></div>
+<div class="node" data-n="large" style="grid-area:2/2"><b><svg class="ic"><use href="#groq"/></svg>Whisper large v3</b><p>Also on Groq. For when turbo is slow or out of free requests.</p></div>
+<div class="node" data-n="local" style="grid-area:3/2"><b><svg class="ic"><use href="#chip"/></svg>Parakeet TDT v2</b><p>On your computer, when there is no internet or Groq is off. Linux.</p></div>
+<div class="node" data-n="tidy" style="grid-area:1/3"><b><svg class="ic"><use href="#tidy"/></svg>Qwen 3.8 27B</b><p>Tidies up. Skipped when there is nothing to fix.</p></div>
+<div class="node" data-n="typed" style="grid-area:3/3"><b><svg class="ic"><use href="#names"/></svg>Typed</b><p>Right where your cursor is, in any app.</p></div>
 </div></section>
-<section class="card" id="speed"><h2>Sent while you're still talking</h2>
-<div class="speed"><div><div class="n">288<small>ms</small></div><p>and the words are back, after 16.5 seconds of talking.</p></div>
-<div><dl id="bars"><dt>After <b>16.5 seconds</b> of talking</dt><dd class="y" style="--v:288">288 ms</dd><dd style="--v:588">588 ms</dd><dt>After <b>5 seconds</b> of talking</dt><dd class="y" style="--v:399">399 ms</dd><dd style="--v:628">628 ms</dd></dl>
-<div class="lg"><span class="y">yap</span><span>Sending it all at the end</span></div></div></div>
-<p class="fine">From the end of the recording to Groq's answer, on one laptop at home. Tidy up adds 150 to 300 ms when there is something to fix.</p></section>
-<section id="how"><img class="arch" src="architecture.webp" width="2400" height="1552" loading="lazy" alt="The keys go down and the microphone opens. Your voice goes to Whisper v3 turbo on Groq, then to Whisper large v3 if that is slow. Without internet, Parakeet TDT v2 on your computer takes over (Linux). Qwen 3.8 27B tidies up Groq's text, and it is typed where your cursor is.">
-<div class="card steps"><h2>Three ways to hear you</h2><p class="sub">If one model can't answer, the next one does.</p><ol>
-<li class="b"><b>Whisper v3 turbo</b>The fast one, on Groq. Always goes first.</li><li class="b"><b>Whisper large v3</b>When turbo is slow or out of free requests.</li><li class="b"><b>Parakeet TDT v2</b>On your computer, when there is no internet or Groq is off. Linux.</li><li class="b"><b>Qwen 3.8 27B</b>Tidies up Groq's text. Skipped when there is nothing to fix.</li></ol></div></section>
-<section class="card wins"><h2>One page of switches</h2><p class="sub">Rest the pointer on one to see what it does. On Linux, switch Groq off and nothing you say leaves your computer.</p>
-<div class="shots"><img src="home.webp" width="880" height="1300" loading="lazy" alt="yap's window with its switches"><img src="history.webp" width="880" height="1300" loading="lazy" alt="yap's history, with search"></div></section>
-<section class="card" id="start"><h2>The first start</h2><p class="sub">After that, yap keeps itself up to date.</p>
-<div class="start">
-<div class="b"><h3>Linux</h3><p>Run the line above. It asks for your password to add what's missing. Log out and back in once if it tells you to. Best on GNOME with Wayland.</p></div>
-<div class="b"><h3>Windows</h3><p>Open the file. If SmartScreen warns you, choose <b>More info</b>, then <b>Run anyway</b>: yap isn't code-signed yet.</p></div>
-<div class="b"><h3>macOS</h3><p>Unzip it and move yap to <b>Applications</b>. Right-click it, choose <b>Open</b>, and allow <b>Microphone</b>, <b>Accessibility</b> and <b>Input Monitoring</b>.</p></div>
-</div></section>
-</main>
-<div class="end"><h2>Say it. It's typed.</h2><a class="go" href="#get">Download yap</a></div>
-<footer><a href="https://github.com/adityapokuri229/yap">GitHub</a><a href="https://github.com/adityapokuri229/yap/blob/main/docs/INSTALL.md">Guide</a><a href="https://github.com/adityapokuri229/yap/blob/main/docs/ARCHITECTURE.md">Architecture</a><a href="https://github.com/adityapokuri229/yap/blob/main/CHANGELOG.md">What's new</a><a href="https://github.com/adityapokuri229/yap/blob/main/SECURITY.md">Privacy</a><a href="https://github.com/adityapokuri229/yap/issues">Report a problem</a><span>MIT licensed</span></footer>
+
+<section id="window"><div class="try"><div><h2>One page of switches</h2><p class="sub">This is yap's window on Linux. Go on, flip them.</p>
+<div id="about" aria-live="polite"><b></b><p></p></div></div>
+<div class="stage"><div class="win" id="win">
+<div class="bar"><button class="bk" aria-label="Back" hidden><svg class="ic"><use href="#previous"/></svg></button><strong>yap</strong><button id="hist">History</button></div>
+<div class="pg" id="home">
+<div class="field"><span class="wv"><i style="--h:.5"></i><i style="--h:.8"></i><i style="--h:1.1"></i><i style="--h:.8"></i><i style="--h:.5"></i></span><span id="hold">Hold Ctrl + Shift and talk</span></div><p class="un">Let go, and the text appears where your cursor is.</p>
+<div class="set"><button class="r" role="switch" aria-checked="true" data-k="tidy"><svg class="ic"><use href="#tidy"/></svg>Tidy up<span></span><u></u></button><button class="r" role="switch" aria-checked="false" data-k="casual"><svg class="ic"><use href="#casual"/></svg>Casual speech<span></span><u></u></button><button class="r" role="switch" aria-checked="false" data-k="clipboard"><svg class="ic"><use href="#clipboard"/></svg>Copy to clipboard<span></span><u></u></button><button class="r" role="switch" aria-checked="false" data-k="back"><svg class="ic"><use href="#back"/></svg>Return to where you started<span></span><u></u></button></div><div class="set"><button class="r" role="switch" aria-checked="true" data-k="groq"><svg class="ic"><use href="#groq"/></svg>Groq<span></span><u></u></button><button class="r" role="switch" aria-checked="false" data-k="offline"><svg class="ic"><use href="#offline"/></svg>Work without internet<span></span><u></u></button></div><div class="set"><button class="r" data-k="shortcut"><svg class="ic"><use href="#shortcut"/></svg>Shortcut<span>Ctrl + Shift<svg class="ic"><use href="#next"/></svg></span></button><button class="r" data-k="names"><svg class="ic"><use href="#names"/></svg>Names<span>None yet<svg class="ic"><use href="#next"/></svg></span></button></div></div>
+<div class="pg fade" id="past" hidden><input class="srch" placeholder="Search" aria-label="Search the example history"><div class="set" style="margin:0">
+<button class="hs">Can you send me the file before five? I want to go through it once before the call.<small>2:32 PM &nbsp;·&nbsp; Slack</small></button>
+<button class="hs">To buy:<br>1) Milk<br>2) Eggs<br>3) Bread<small>1:05 PM &nbsp;·&nbsp; Notes</small></button>
+<button class="hs">Nah, that's lowkey mid, fr. I'm gonna watch the match instead, kal milte hain.<small>11:48 AM &nbsp;·&nbsp; WhatsApp</small></button>
+<button class="hs">Let's have the meeting at 8 PM tomorrow.<small>Yesterday, 6:20 PM &nbsp;·&nbsp; Gmail</small></button></div></div>
+</div></div></div></section>
+
+<section id="start"><div class="rowhead"><div><h2>The first start</h2><p class="sub">After that, yap keeps itself up to date.</p></div>
+<div class="pick" id="osPick"><button aria-pressed="true">Linux</button><button aria-pressed="false">Windows</button><button aria-pressed="false">macOS</button></div></div>
+<div class="os"><div class="show"><ol><li><span>Paste this line into a terminal. It asks for your password to add what's missing.</span></li><li><span>Log out and back in once, if it tells you to.</span></li><li><span>Open <b>yap</b> and paste your Groq key. Best on GNOME with Wayland.</span></li></ol>
+<div class="cmd"><code id="code">curl -fsSL https://raw.githubusercontent.com/adityapokuri229/yap/main/install.sh | bash</code><button id="copy" type="button">Copy</button></div></div>
+<div><ol><li><span>Open the file you downloaded.</span></li><li><span>If SmartScreen warns you, choose <b>More info</b>, then <b>Run anyway</b>. yap isn't code-signed yet.</span></li><li><span>Paste your Groq key.</span></li></ol></div>
+<div><ol><li><span>Unzip it and move yap to <b>Applications</b>.</span></li><li><span>Right-click it and choose <b>Open</b>.</span></li><li><span>Allow <b>Microphone</b>, <b>Accessibility</b> and <b>Input Monitoring</b>, then paste your Groq key.</span></li></ol></div></div>
+</section>
 </div>
+</main>
+<div class="end"><h2>Say it.<br>It's typed.</h2><a class="go" href="#get">Download yap</a></div>
+<div class="in"><footer><a href="https://github.com/adityapokuri229/yap">GitHub</a><a href="https://github.com/adityapokuri229/yap/blob/main/docs/INSTALL.md">Guide</a><a href="https://github.com/adityapokuri229/yap/blob/main/docs/ARCHITECTURE.md">Architecture</a><a href="https://github.com/adityapokuri229/yap/blob/main/CHANGELOG.md">What's new</a><a href="https://github.com/adityapokuri229/yap/blob/main/SECURITY.md">Privacy</a><a href="https://github.com/adityapokuri229/yap/issues">Report a problem</a><span>MIT licensed</span></footer></div>
 <script>
+const $ = (s, e = document) => e.querySelector(s), $$ = (s, e = document) => [...e.querySelectorAll(s)];
 document.documentElement.classList.add("js");
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches, EASE = "cubic-bezier(.32,.72,0,1)";
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+// Runs only while it's on screen; `fn(on)` hears about both.
+const seen = (el, fn, at = .35) => new IntersectionObserver(e => fn(e[e.length - 1].isIntersecting), {threshold: at}).observe(el);
+const picker = (box, fn) => { const all = $$("button", box);
+  const set = i => all.forEach((b, j) => b.setAttribute("aria-pressed", i === j));
+  all.forEach((b, i) => b.onclick = () => { set(i); fn(i); }); return set; };
+
 // The visitor's own system stands out. Browsers don't say which chip a Mac has, so both stay visible.
 const ua = navigator.userAgent, phone = /Android|iPhone|iPad|Mobile/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1);
 const mine = phone ? "" : /Windows/.test(ua) ? "windows" : /Mac/.test(ua) ? "macos" : /Linux/.test(ua) ? "linux" : "";
-document.querySelectorAll(`.get a[data-os="${mine}"]`).forEach(a => a.classList.add("mine"));
-const copy = document.getElementById("copy");
+if (mine) $$(`.get a[data-os="${mine}"]`).forEach(a => a.classList.add("mine"));
+if (still) $("#talk").pauseAnimations(); else seen($("#talk"), on => on ? $("#talk").unpauseAnimations() : $("#talk").pauseAnimations(), 0);
+
+/* ---- say it: words arrive, slips are crossed out, the rest slides together ---- */
+// [said, typed]: typed "" = dropped, missing = stays
+const LINES = [
+  [["Let's"], ["have"], ["the"], ["meeting"], ["at"], ["7pm,", ""], ["sorry,", ""], ["8pm.", "8 PM."]],
+  [["Um,", ""], ["so", "So"], ["uh", ""], ["I"], ["was"], ["thinking"], ["we"], ["could,", "could"], ["uh,", ""], ["go"], ["tomorrow."]],
+  [["I"], ["need"], ["to"], ["buy", "buy:"], ["bananas,", "Bananas", "1) "], ["apples.", "Apples", "2) "]],
+  [["Ah,", ""], ["kal", "Kal"], ["ka"], ["plan"], ["cancel"], ["ho"], ["gaya,"], ["um,", ""], ["but"], ["I'll"], ["come."]]];
+const words = $("#words"); let turn = 0, sayAt = 0, sayOn = false;
+async function say(i) {
+  const me = ++turn, gone = () => me !== turn;
+  sayAt = i; words.className = ""; words.replaceChildren();
+  const list = LINES[i].map(([said, typed, mark]) => { const w = document.createElement("span");
+    w.className = "w off" + (typed === "" ? " x" : ""); w.textContent = said + " "; words.append(w, document.createElement("wbr")); return {w, typed, mark}; });
+  const tidy = () => { for (const {w, typed, mark} of list) {
+      if (typed === "") w.remove(); else if (typed) w.textContent = typed + " ";
+      if (mark) { w.before(document.createElement("br")); const m = document.createElement("span"); m.className = "new"; m.textContent = mark; w.before(m); } }
+    words.classList.add("done"); if (list.some(l => l.mark)) words.classList.add("list"); };
+  if (still) { list.forEach(l => l.w.classList.remove("off")); return tidy(); }
+  await sleep(200);
+  for (const {w} of list) { if (gone()) return; w.classList.remove("off"); await sleep(170); }
+  await sleep(550); if (gone()) return;
+  list.forEach(l => l.typed === "" && l.w.classList.add("cut"));
+  await sleep(700); if (gone()) return;
+  const kept = list.filter(l => l.typed !== ""), from = kept.map(l => l.w.getBoundingClientRect());
+  tidy();
+  kept.forEach(({w}, k) => { const to = w.getBoundingClientRect();
+    w.animate([{transform: `translate(${from[k].left - to.left}px,${from[k].top - to.top}px)`}, {transform: "none"}], {duration: 650, easing: EASE}); });
+  $$(".new", words).forEach(m => m.animate([{opacity: 0}, {opacity: 1}], {duration: 400, delay: 350, fill: "backwards"}));
+  await sleep(3200); if (gone()) return;
+  if (sayOn) { const next = (i + 1) % LINES.length; setSay(next); say(next); }
+}
+const setSay = picker($("#sayPick"), say);
+seen($("#line"), on => { if (on && !sayOn) { sayOn = true; say(sayAt); } else if (!on) { sayOn = false; if (!still) turn++; } }, .5);
+
+/* ---- the race: both start the moment you let go ---- */
+const TIMES = [[288, 588], [399, 628]]; let raf = 0, raceAt = 0;
+const lanes = $$(".lane"), ms = $("#ms");
+function show(t) { const T = TIMES[raceAt], end = Math.max(...TIMES.flat());
+  ms.textContent = Math.round(Math.min(t, T[0]));
+  lanes.forEach((l, k) => { const v = Math.min(t, T[k]); $("i", l).style.transform = `scaleX(${v / end})`; $("b", l).textContent = Math.round(v) + " ms"; }); }
+function race(i = raceAt) { raceAt = i; cancelAnimationFrame(raf); $(".n").setAttribute("aria-label", TIMES[i][0] + " milliseconds");
+  if (still) return show(1e4);
+  let t0; const step = now => { t0 ??= now; const t = (now - t0) / 4; show(t); if (t < TIMES[i][1]) raf = requestAnimationFrame(step); };
+  raf = requestAnimationFrame(step); }
+picker($("#racePick"), race); show(still ? 1e4 : 0);
+let raced = false; seen($("#race"), on => { if (on && !raced) race(); raced = on; }, .4);
+
+/* ---- the route: a pulse runs from box to box ---- */
+const ROUTES = [["keys", "talk", "turbo", "tidy", "typed"], ["keys", "talk", "turbo", "large", "tidy", "typed"], ["keys", "talk", "local", "typed"]];
+const EDGES = ["keys-talk", "talk-turbo", "turbo-large", "large-local", "talk-local", "turbo-tidy", "large-tidy", "tidy-typed", "local-typed"];
+const route = $("#route"), svg = $("svg", route), node = Object.fromEntries($$(".node").map(n => [n.dataset.n, n])), edge = {};
+for (const e of EDGES) svg.append(edge[e] = document.createElementNS("http://www.w3.org/2000/svg", "path"));
+const pulse = document.createElementNS("http://www.w3.org/2000/svg", "path"); pulse.classList.add("lit"); svg.append(pulse);
+function draw() {
+  const o = route.getBoundingClientRect(), one = innerWidth <= 760;
+  for (const e of EDGES) { const [a, b] = e.split("-").map(n => { const r = node[n].getBoundingClientRect(); return {l: r.left - o.left, r: r.right - o.left, t: r.top - o.top, b: r.bottom - o.top, x: (r.left + r.right) / 2 - o.left, y: (r.top + r.bottom) / 2 - o.top}; });
+    let d;
+    if (one) d = `M${a.l + 32} ${a.b}V${b.t}`;                                   // one column: straight down, behind the boxes
+    else if (Math.abs(a.x - b.x) < 2) d = `M${a.x} ${a.b}V${b.t}`;
+    else { const m = (a.r + b.l) / 2; d = `M${a.r} ${a.y}C${m} ${a.y} ${m} ${b.y} ${b.l} ${b.y}`; }
+    edge[e].setAttribute("d", d); }
+}
+let trip = 0, routeAt = 0, routeOn = false;
+async function travel(i) {
+  const me = ++trip, gone = () => me !== trip, stops = ROUTES[i]; routeAt = i; pulse.style.opacity = 0;
+  $$(".node").forEach(n => { n.classList.remove("hit", "miss"); n.classList.toggle("out", !stops.includes(n.dataset.n)); });
+  EDGES.forEach(e => { const [a, b] = e.split("-"); edge[e].classList.toggle("on", stops.indexOf(b) === stops.indexOf(a) + 1 && stops.includes(a)); });
+  if (still) return node.typed.classList.add("hit");
+  await sleep(350);
+  for (let k = 0; k < stops.length; k++) {
+    if (gone()) return;
+    const n = node[stops[k]], fails = i === 1 && stops[k] === "turbo";
+    n.classList.add("hit"); await sleep(fails ? 900 : 480); if (gone()) return;
+    if (k === stops.length - 1) break;
+    n.classList.remove("hit"); if (fails) n.classList.add("miss");
+    const p = edge[stops[k] + "-" + stops[k + 1]], len = p.getTotalLength(), bit = Math.min(60, len * .6);
+    pulse.setAttribute("d", p.getAttribute("d")); pulse.style.opacity = 1; pulse.style.strokeDasharray = `${bit} ${len + bit}`;
+    await pulse.animate([{strokeDashoffset: bit}, {strokeDashoffset: -len}], {duration: Math.min(620, 240 + len), easing: "cubic-bezier(.5,.1,.4,1)", fill: "forwards"}).finished;
+    pulse.style.opacity = 0;
+  }
+  await sleep(2400); if (!gone() && routeOn) travel(routeAt);
+}
+picker($("#routePick"), travel); draw(); new ResizeObserver(draw).observe(route); document.fonts?.ready.then(draw);
+seen(route, on => { if (on && !routeOn) { routeOn = true; travel(routeAt); } else if (!on) { routeOn = false; trip++; } }, .3);
+
+/* ---- yap's window ---- */
+const ABOUT = {"tidy": ["Tidy up", "Removes um and uh, fixes slips (\"7, no, 8\" becomes 8) and turns spoken lists into real ones."], "casual": ["Casual speech", "Keeps slang and Hinglish the way you say it."], "clipboard": ["Copy to clipboard", "Copies every dictation too, as well as typing it."], "back": ["Return to where you started", "Switch tabs or windows while you talk: the text still goes to the field you started in."], "groq": ["Groq", "Turns your voice into text in its cloud. The fastest and most accurate way. Off: nothing you say leaves this computer."], "offline": ["Work without internet", "A voice model on this computer takes over whenever Groq can't. 500 MB."], "history": ["History", "Kept in a file on this computer that only you can read."], "shortcut": ["Shortcut", "Ctrl + Shift, Ctrl + Alt, Ctrl + Super or the right Ctrl key."], "names": ["Names", "Names and words Tidy up should spell your way."]};
+const row = Object.fromEntries($$(".r").map(r => [r.dataset.k, r])), on = r => r.getAttribute("aria-checked") === "true";
+const saved = {tidy: true, casual: false, offline: false}, box = $("#about");
+function about(k) { const [name, text] = ABOUT[k]; if ($("b", box).textContent === name) return;
+  $("b", box).textContent = name; $("p", box).textContent = text; if (!still) box.animate([{opacity: .2}, {opacity: 1}], {duration: 260}); }
+function sync() { const g = on(row.groq);  // the same rules as in yap itself
+  for (const k of ["tidy", "casual"]) { row[k].setAttribute("aria-checked", g && saved[k]); row[k].setAttribute("aria-disabled", !g); $("span", row[k]).textContent = g ? "" : "Needs Groq"; }
+  row.offline.setAttribute("aria-checked", !g || saved.offline); row.offline.setAttribute("aria-disabled", !g); $("span", row.offline).textContent = g ? "" : "Stays on";
+  $("span", row.groq).textContent = g ? "Connected" : "Off"; }
+for (const [k, r] of Object.entries(row)) { r.onpointerenter = r.onfocus = () => about(k);
+  r.onclick = () => { about(k); if (!r.hasAttribute("aria-checked") || r.getAttribute("aria-disabled") === "true") return;
+    const v = !on(r); if (k in saved) saved[k] = v; r.setAttribute("aria-checked", v); sync(); }; }
+sync(); about("tidy");
+const home = $("#home"), past = $("#past"), back = $(".bk");
+async function page(h) { const [a, b] = h ? [home, past] : [past, home]; a.classList.add("fade"); await sleep(still ? 0 : 160); a.hidden = true; b.hidden = false;
+  back.hidden = !h; $("#hist").hidden = h; $(".bar strong").textContent = h ? "History" : "yap"; b.offsetWidth; b.classList.remove("fade"); if (h) about("history"); (h ? back : $("#hist")).focus({preventScroll: true}); }
+$("#hist").onclick = () => page(true); back.onclick = () => page(false);
+$(".srch").oninput = e => $$(".hs").forEach(h => h.hidden = !h.textContent.toLowerCase().includes(e.target.value.trim().toLowerCase()));
+const held = new Set(), hold = () => { const t = held.has("Control") && held.has("Shift"); home.classList.toggle("talking", t); $("#hold").textContent = t ? "Listening. In yap, your words would follow." : "Hold Ctrl + Shift and talk"; };
+addEventListener("keydown", e => { held.add(e.key); hold(); }); addEventListener("keyup", e => { held.delete(e.key); hold(); }); addEventListener("blur", () => { held.clear(); hold(); });
+if (!still) { const win = $("#win"), stage = $(".stage"); let due = false;  // it stands up as it scrolls in
+  const lean = () => { due = false; const r = stage.getBoundingClientRect(), p = Math.max(0, Math.min(1, (r.top - innerHeight * .22) / (innerHeight * .7))); win.style.transform = p ? `rotateX(${p * 24}deg) translateY(${p * 50}px) scale(${1 - p * .07})` : ""; };
+  addEventListener("scroll", () => { if (!due) { due = true; requestAnimationFrame(lean); } }, {passive: true}); lean(); }
+
+/* ---- first start ---- */
+const panes = $$(".os>div"), pane = i => panes.forEach((p, j) => p.classList.toggle("show", i === j)), setOs = picker($("#osPick"), pane);
+const at = ["linux", "windows", "macos"].indexOf(mine); if (at > 0) { setOs(at); pane(at); }
+const copy = $("#copy");
 copy.onclick = async () => {
-  try { await navigator.clipboard.writeText(document.getElementById("line").textContent); copy.textContent = "Copied"; }
-  catch { getSelection().selectAllChildren(document.getElementById("line")); copy.textContent = "Press Ctrl + C"; }
+  try { await navigator.clipboard.writeText($("#code").textContent); copy.textContent = "Copied"; }
+  catch { getSelection().selectAllChildren($("#code")); copy.textContent = "Press Ctrl + C"; }
   setTimeout(() => copy.textContent = "Copy", 1800);
 };
-if (matchMedia("(prefers-reduced-motion: reduce)").matches) document.getElementById("talk").pauseAnimations();
-else {
-  const bars = document.getElementById("bars");
-  bars.classList.add("wait");
-  new IntersectionObserver((e, o) => e.some(x => x.isIntersecting) && (bars.classList.remove("wait"), o.disconnect()), {threshold: .4}).observe(bars);
-}
 </script>
 </body>
 </html>
