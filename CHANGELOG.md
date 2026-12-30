@@ -13,7 +13,6 @@ yap updates itself, so you don't have to do anything to get a new version. The n
 
 - You can sit back: yap hears soft voices, and microphones that are turned down low. Before, it often answered "Didn't catch that".
   It now listens for a voice instead of loudness, so silence, typing and fans still don't count.
-- The web page is rebuilt with moving parts you can try, instead of pictures.
 
 ## 0.3.2 (2026-12-31)
 
@@ -26,7 +25,6 @@ yap updates itself, so you don't have to do anything to get a new version. The n
 ## 0.3.1 (2026-12-31)
 
 - Linux: going from page to page in yap's window is smooth. History no longer freezes while it opens.
-- yap has a web page: [adityapokuri229.github.io/yap](https://adityapokuri229.github.io/yap/).
 
 ## 0.3.0 (2026-12-31)
 
