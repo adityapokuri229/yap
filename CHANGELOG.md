@@ -13,6 +13,7 @@ yap updates itself, so you don't have to do anything to get a new version. The n
 
 - You can sit back: yap hears soft voices, and microphones that are turned down low. Before, it often answered "Didn't catch that".
   It now listens for a voice instead of loudness, so silence, typing and fans still don't count.
+- The web page is rebuilt with moving parts you can try, instead of pictures.
 
 ## 0.3.2 (2026-12-31)
 
@@ -25,6 +26,7 @@ yap updates itself, so you don't have to do anything to get a new version. The n
 ## 0.3.1 (2026-12-31)
 
 - Linux: going from page to page in yap's window is smooth. History no longer freezes while it opens.
+- yap has a web page: [adityapokuri229.github.io/yap](https://adityapokuri229.github.io/yap/).
 
 ## 0.3.0 (2026-12-31)
 
@@ -38,7 +40,8 @@ yap updates itself, so you don't have to do anything to get a new version. The n
 - **Casual speech** switch: keeps slang and Hinglish the way you say it.
 - `Esc` cancels a dictation while you hold the keys.
 - When something goes wrong, the pill says what: no internet, a muted microphone, a wrong key, or a used-up limit.
-- Linux: **Work without internet** downloads a voice model that takes over when Groq can't be reached. Off by default.
+- Linux: **Work without internet** downloads a voice model that takes over when Groq can't be reached. It is
+  500 MB, writes English, and is off by default.
 - Linux: a **Groq** switch. When it's off, nothing you say leaves your computer.
 - Linux with GNOME: **Return to where you started** puts the text into the field you started in, even if you switched tabs or
   windows while talking. Off by default.
@@ -111,3 +114,14 @@ yap updates itself, so you don't have to do anything to get a new version. The n
 ## 0.1.0 (2026-12-12)
 
 - First release as yap: hold `Ctrl+Shift`, talk, let go. With a one-line installer for Linux and downloads for Windows and macOS.
+
+## Before the first release (2026-12-11 to 2026-12-12)
+
+yap started as "Local Whisper Flow", then "Whisper Flow Free".
+
+- Push-to-talk with Groq's Whisper, and a small whisper.cpp model on Linux for when there is no internet.
+- The text is typed into the field you are in, instead of being pasted.
+- Clean-up: removes fillers, applies corrections ("7, sorry, 8" becomes 8) and makes numbered lists.
+- A style hint, so slang and Hinglish stay the way you say them. Text that only repeats the hint is dropped.
+- The last words are no longer cut off.
+- On Linux, yap keeps running when a keyboard or headset disconnects.
