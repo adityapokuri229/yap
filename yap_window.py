@@ -23,8 +23,9 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import whisper_core as core  # noqa: E402
 import yap_local  # noqa: E402
 import yap_pill  # noqa: E402
-from yap_settings import KEYS_URL, SIZE, UI, Settings  # noqa: E402
+from yap_settings import ABOUT, KEYS_URL, SIZE, UI, Settings  # noqa: E402
 
+NEED_GROQ = ("tidy", "casual")  # both work with models that only Groq runs
 KEY_NAMES = {"ctrl": "Ctrl", "shift": "Shift", "alt": "Alt", "super": "Super", "rctrl": "Right Ctrl"}
 PAGE_SIZE = 40  # history entries drawn at once
 
@@ -70,6 +71,88 @@ def button(text, *classes, on_click=None):
     if on_click:
         w.connect("clicked", lambda _b: on_click())
     return w
+
+
+def icon(name, size=18, *classes):
+    w = Gtk.Image.new_from_icon_name(f"yap-{name}", Gtk.IconSize.MENU)
+    w.set_pixel_size(size)
+    for c in classes:
+        w.get_style_context().add_class(c)
+    return w
+
+
+def icon_button(name, tooltip, *classes, size=16, on_click=None):
+    w = Gtk.Button(valign=Gtk.Align.CENTER)
+    w.add(icon(name, size))
+    w.set_tooltip_text(tooltip)
+    w.get_accessible().set_name(tooltip)
+    for c in classes:
+        w.get_style_context().add_class(c)
+    if on_click:
+        w.connect("clicked", lambda _b: on_click())
+    return w
+
+
+class Tip(Gtk.Overlay):
+    """What a row does, in a small bubble above its title while the pointer rests on the row.
+
+    Not a popover: that catches the pointer and flickers.
+    """
+
+    ROOM = 26  # the bubble's CSS margin, where its shadow is drawn
+    PADDING = 13  # its text starts right above the title
+    WAIT_MS = 450
+
+    def __init__(self, child):
+        super().__init__()
+        self.waiting = 0
+        self.text = label("", "tip", wrap=True)
+        self.text.set_max_width_chars(38)
+        self.text.set_hexpand(False)
+        self.text.set_halign(Gtk.Align.START)
+        self.text.set_valign(Gtk.Align.START)
+        self.text.set_no_show_all(True)
+        self.add(child)
+        self.add_overlay(self.text)
+        self.set_overlay_pass_through(self.text, True)
+
+    def explain(self, row, title, text):
+        """Show `text` when the pointer rests on `row` (an event box)."""
+        def enter(_w, event):
+            if event.detail != Gdk.NotifyType.INFERIOR:  # it only came back from the switch
+                self.hide_now()
+                self.waiting = GLib.timeout_add(self.WAIT_MS, self._show_at, title, text)
+
+        def leave(_w, event):
+            if event.detail != Gdk.NotifyType.INFERIOR:
+                self.hide_now()
+
+        row.connect("enter-notify-event", enter)
+        row.connect("leave-notify-event", leave)
+        row.connect("unmap", lambda _w: self.hide_now())
+
+    def _show_at(self, title, text):
+        self.waiting = 0
+        self.text.set_text(text)
+        self.text.set_margin_start(0)  # margins count as part of the size
+        self.text.set_margin_top(0)
+        self.text.show()
+        width = self.text.get_preferred_width()[1]
+        height = self.text.get_preferred_height_for_width(width)[1]
+        x, y = title.translate_coordinates(self, 0, 0)
+        top = y - height + self.ROOM - 7
+        if top < 0:  # no room above
+            top = y + title.get_allocated_height() - self.ROOM + 7
+        self.text.set_margin_start(max(0, x - self.ROOM - self.PADDING))
+        self.text.set_margin_top(max(0, top))
+        self.text.get_style_context().add_class("on")
+        return False
+
+    def hide_now(self):
+        if self.waiting:
+            GLib.source_remove(self.waiting)
+            self.waiting = 0
+        self.text.get_style_context().remove_class("on")
 
 
 def with_hint(field, text, *classes):
@@ -121,7 +204,7 @@ class TryIt(Gtk.Box):
     """A field shaped like the pill: says what to press, and shows that it works."""
 
     def __init__(self):
-        super().__init__(spacing=12)
+        super().__init__(spacing=13)
         self.get_style_context().add_class("try")
         self.text = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR, accepts_tab=False, hexpand=True,
                                  valign=Gtk.Align.CENTER)
@@ -134,6 +217,13 @@ class TryIt(Gtk.Box):
         self.add(Wave())
         self.add(over)
         self.text.get_buffer().connect("changed", lambda b: self.placeholder.set_visible(b.get_char_count() == 0))
+        # A text view has no height until it has been drawn once, which cut the placeholder in half.
+        self.placeholder.connect("style-updated", self._one_line)
+        self.connect("realize", self._one_line)
+
+    def _one_line(self, *_):
+        line = self.text.create_pango_layout("Ag").get_pixel_size()[1]
+        self.text.set_size_request(-1, max(line, self.placeholder.get_preferred_height()[1]))
 
 
 class YapWindow(Gtk.Window):
@@ -144,7 +234,7 @@ class YapWindow(Gtk.Window):
         self._style(display.get_default_screen())
         self.settings, self.on_change = Settings(), on_change
         self.state = self.settings.state()
-        self.rows = {}  # name -> (switch, description label)
+        self.rows = {}  # name -> (switch, status label)
         self.loading = False  # switches are being set from the config, not by the user
         self.download_timer = 0
 
@@ -155,26 +245,28 @@ class YapWindow(Gtk.Window):
         self.set_icon_from_file(os.path.join(UI, "icon.png"))
         self.get_style_context().add_class("yap")
 
-        self.back = Gtk.Button.new_from_icon_name("go-previous-symbolic", Gtk.IconSize.BUTTON)
-        self.back.get_style_context().add_class("back")
-        self.back.set_tooltip_text("Back")
-        self.back.connect("clicked", lambda _b: self.go("home"))
+        self.back = icon_button("previous", "Back", "back", size=18, on_click=lambda: self.go("home"))
         self.heading = label("yap", "wordmark")
-        self.history_button = button("History", "quiet", on_click=lambda: self.go("history"))
-        bar = Gtk.HeaderBar(show_close_button=True, decoration_layout=":close", custom_title=Gtk.Box())
+        self.history_button = button("History", "word", on_click=lambda: self.go("history"))
+        bar = Gtk.HeaderBar(show_close_button=False, custom_title=Gtk.Box(), spacing=8)
         bar.pack_start(self.back)
         bar.pack_start(self.heading)
+        bar.pack_end(icon_button("close", "Close", size=15, on_click=self.close))
         bar.pack_end(self.history_button)
         self.set_titlebar(bar)
 
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.SLIDE_LEFT_RIGHT, transition_duration=160)
+        self.tip = Tip(self.stack)
+        self.tip.show()
         self.pages = {"welcome": self._welcome(), "home": self._home(), "history": self._history(),
                       "names": self._names(), "shortcut": self._shortcut(), "groq": self._groq()}
         for name, page in self.pages.items():
             scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
             scroll.add(page)
             self.stack.add_named(scroll, name)
-        self.add(self.stack)
+        self.add(self.tip)
+        if self.state["offline"]:
+            yap_local.start_download()  # goes on where it stopped, if it isn't complete
         self.connect("key-press-event", self._on_key)
         self.connect("destroy", lambda _w: self.download_timer and GLib.source_remove(self.download_timer))
         bar.show_all()
@@ -188,6 +280,7 @@ class YapWindow(Gtk.Window):
         look = Gtk.Settings.get_for_screen(screen)
         look.set_property("gtk-theme-name", "Adwaita")  # a known base, whatever theme the user has
         look.set_property("gtk-application-prefer-dark-theme", True)
+        Gtk.IconTheme.get_for_screen(screen).append_search_path(os.path.join(UI, "icons"))
         css = Gtk.CssProvider()
         try:
             css.load_from_path(os.path.join(UI, "window.css"))
@@ -233,51 +326,97 @@ class YapWindow(Gtk.Window):
         s = self.state = self.settings.state()
         self.loading = True
         for name, (switch, _text) in self.rows.items():
-            switch.set_active(s[name])
+            works = s["groq"] or name not in NEED_GROQ  # what's saved stays, for when Groq is back on
+            switch.set_active(s[name] and works)
+            if name in NEED_GROQ:
+                switch.set_sensitive(works)
+                self._say(name, "" if works else "Needs Groq")
         self.loading = False
+        if "offline" in self.rows:  # without Groq it's the only one listening, so it stays on
+            self.rows["offline"][0].set_sensitive(s["groq"] or not s["offline"])
         keys = core.HOTKEYS[s["hotkey"]]
         self.try_it.placeholder.set_text(f"Hold {' + '.join(KEY_NAMES[k] for k in keys)} and talk")
         self.values["shortcut"].set_text(" + ".join(KEY_NAMES[k] for k in keys))
         self.values["names"].set_text(str(len(s["words"])) if s["words"] else "None yet")
-        self.values["groq"].set_text("Connected" if s["key"] else "Not connected")
+        self.values["groq"].set_text("Connected" if s["groq"] else "Off" if s["has_key"] else "Not connected")
         for name, tick in self.ticks.items():
             tick.set_opacity(name == s["hotkey"])
         for link in self.key_links:
-            link.set_visible(bool(s["key"]))
+            link.set_visible(s["has_key"])
         self._show_download()
         self._show_back()
 
     # ------------------------------------------------------------ building blocks
 
-    def _switch_row(self, name, title, text):
+    def _switch_row(self, name, title, about, page=""):
+        """An icon, a title and a switch. With `page`, the rest of the row opens that page."""
         switch = Gtk.Switch(valign=Gtk.Align.CENTER)
         switch.get_accessible().set_name(title)
+        switch.get_accessible().set_description(about)
         switch.connect("notify::active",
-                       lambda w, _p: self.loading or self.change(name, w.get_active()))
-        about = label(text, "about", wrap=True)
-        self.rows[name] = (switch, about)
-        texts = box(label(title, "title"), about, spacing=1)
+                       lambda w, _p: self.loading or self._switched(name, w.get_active()))
+        status = label("", "about", wrap=True)  # only while there is something to say
+        status.set_no_show_all(True)
+        self.rows[name] = (switch, status)
+        name_label = label(title, "title")
+        texts = box(name_label, status, spacing=1)
         texts.set_hexpand(True)
-        row = box(texts, switch, vertical=False, spacing=16, classes=("row",))
+        texts.set_valign(Gtk.Align.CENTER)
+        row = box(icon(name, 18, "glyph"), texts, vertical=False, spacing=14, classes=("row",))
+        if page:
+            self.values[page] = label("", "value")
+            row.add(box(self.values[page], icon("next", 16), vertical=False, spacing=4))
+        row.add(switch)
         click = Gtk.EventBox()  # the whole row works, not just the switch
+        click.get_style_context().add_class("click")
+        if page:
+            click.get_style_context().add_class("link")
         click.add(row)
-        click.connect("button-release-event", lambda _w, e: e.button == 1 and switch.set_active(not switch.get_active()))
+        def clicked(_w, event):
+            if event.button != 1 or Gtk.get_event_widget(event) is not click:  # the switch takes its own
+                return
+            self.tip.hide_now()
+            if page:
+                self.go(page)
+            elif switch.get_sensitive():
+                switch.set_active(not switch.get_active())
+
+        click.connect("button-release-event", clicked)
+        self.tip.explain(click, name_label, about)
         return click, texts
+
+    def _switched(self, name, on):
+        self.tip.hide_now()
+        self.change(name, on)
+        if name == "groq" and on and not self.state["has_key"]:
+            self.go("groq")  # it needs a key first
+
+    def _say(self, name, text, bad=False):
+        """The line under a switch's title."""
+        status = self.rows[name][1]
+        status.set_text(text)
+        status.set_visible(bool(text))
+        style = status.get_style_context()
+        (style.add_class if bad else style.remove_class)("bad")
 
     def _link_row(self, page, title):
         value = label("", "value")
-        arrow = Gtk.Image.new_from_icon_name("go-next-symbolic", Gtk.IconSize.MENU)
         text = label(title, "title")
         text.set_hexpand(True)
         row = Gtk.Button()
-        row.add(box(text, value, arrow, vertical=False, spacing=8))
+        row.add(box(icon(page, 18, "glyph"), text, box(value, icon("next", 16), vertical=False, spacing=4),
+                    vertical=False, spacing=14))
         row.get_style_context().add_class("row")
         row.connect("clicked", lambda _b: self.go(page))
         return row, value
 
     @staticmethod
-    def _card(*rows):
-        return box(*rows, classes=("card",))
+    def _card(*rows, classes=()):
+        """Rows with a thin line between them that starts where the text does."""
+        parts = []
+        for row in rows:
+            parts += [Gtk.Separator(), row] if parts else [row]
+        return box(*parts, classes=("card", *classes))
 
     def _key_field(self, on_ok):
         """Paste a key: it's checked and saved without another click."""
@@ -342,35 +481,38 @@ class YapWindow(Gtk.Window):
     def _home(self):
         self.try_it = TryIt()
         self.values = {}
-        rows = [self._switch_row("tidy", "Tidy up", "Removes um and uh, fixes slips, makes lists")[0],
-                self._switch_row("casual", "Casual speech", "Keeps slang and Hinglish the way you say it")[0],
-                self._switch_row("clipboard", "Copy to clipboard", "Every dictation, as well as typing it")[0]]
-        extras = []
+        text = [self._switch_row("tidy", "Tidy up", ABOUT["tidy"])[0],
+                self._switch_row("casual", "Casual speech", ABOUT["casual"])[0],
+                self._switch_row("clipboard", "Copy to clipboard", ABOUT["clipboard"])[0]]
         import yap_shell
 
         if yap_shell.on_gnome():
-            extras.append(self._switch_row("back", "Return to where you started", "")[0])
+            text.append(self._switch_row("back", "Return to where you started", ABOUT["back"])[0])
         if yap_local.supported():
-            row, texts = self._switch_row("offline", "Work without internet", "")
+            listens = [self._switch_row("groq", "Groq", ABOUT["groq"], page="groq")[0]]
+            row, texts = self._switch_row("offline", "Work without internet", ABOUT["offline"])
             self.bar = Gtk.ProgressBar(no_show_all=True)
             self.delete_download = button("Delete download", "quiet", on_click=self._delete_download)
             self.delete_download.set_halign(Gtk.Align.START)
             self.delete_download.set_no_show_all(True)
             texts.add(self.bar)
             texts.add(self.delete_download)
-            extras.append(row)
+            listens.append(row)
+        else:
+            row, self.values["groq"] = self._link_row("groq", "Groq")
+            listens = [row]
         links = []
-        for page, title in (("shortcut", "Shortcut"), ("names", "Names"), ("groq", "Groq")):
+        for page, title in (("shortcut", "Shortcut"), ("names", "Names")):
             row, self.values[page] = self._link_row(page, title)
             links.append(row)
         return box(box(self.try_it, label("Let go, and the text appears where your cursor is.", "under"), spacing=10),
-                   self._card(*rows, *extras), self._card(*links),
+                   self._card(*text), self._card(*listens), self._card(*links),
                    label(f"yap {core.__version__}", "under"), spacing=16, classes=("page",))
 
     def _shortcut(self):
         self.ticks, rows = {}, []
         for name, keys in core.HOTKEYS.items():
-            tick = self.ticks[name] = Gtk.Image.new_from_icon_name("object-select-symbolic", Gtk.IconSize.MENU)
+            tick = self.ticks[name] = icon("check", 17, "glyph")
             caps = box(vertical=False, spacing=6)
             caps.set_hexpand(True)
             for k in keys:
@@ -381,7 +523,7 @@ class YapWindow(Gtk.Window):
             row.connect("clicked", lambda _b, n=name: self.change("hotkey", n))
             rows.append(row)
         return box(label("Hold it while you talk, let go when you're done. Esc cancels.", "lead", wrap=True),
-                   self._card(*rows), spacing=16, classes=("page",))
+                   self._card(*rows, classes=("plain",)), spacing=16, classes=("page",))
 
     def _groq(self):
         field, status = self._key_field(lambda: status.set_text("Saved."))
@@ -396,8 +538,8 @@ class YapWindow(Gtk.Window):
         gone.set_no_show_all(True)
         self.key_links.append(gone)
         links = box(get, gone, vertical=False, spacing=20)
-        return box(label("Your voice is sent to Groq to be turned into text, free for about 200 dictations a day. With "
-                         "\"Work without internet\" on and no key, everything stays on this computer.", "lead", wrap=True),
+        return box(label("Groq turns your voice into text in its cloud, free for about 200 dictations a day.",
+                         "lead", wrap=True),
                    with_hint(field, "Paste a new key"), status, links, spacing=12, classes=("page",))
 
     # ---- names
@@ -434,7 +576,7 @@ class YapWindow(Gtk.Window):
                 self.change("words", [x for x in self.state["words"] if x["word"] != word]), self._draw_names()))
             rows.append(box(label(w["word"], "title"), sounds, gone, vertical=False, spacing=10, classes=("row",)))
         if rows:
-            self.names.add(self._card(*rows))
+            self.names.add(self._card(*rows, classes=("plain",)))
         self.names.show_all()
 
     # ---- history
@@ -445,7 +587,7 @@ class YapWindow(Gtk.Window):
         self.search.connect("search-changed", lambda _w: self._draw_history())
         self.entries, self.shown = [], PAGE_SIZE
         self.list = box()
-        keep, _ = self._switch_row("history", "Save history", "Only on this computer")
+        keep, _ = self._switch_row("history", "Save history", ABOUT["history"])
         self.clear_all = button("Clear all", "quiet", on_click=self._clear_history)
         self.clear_all.set_halign(Gtk.Align.CENTER)
         return box(self.search_field, self.list, self._card(keep), self.clear_all, spacing=16, classes=("page",))
@@ -461,7 +603,7 @@ class YapWindow(Gtk.Window):
         find = self.search.get_text().strip().lower()
         found = [e for e in self.entries if find in e.get("text", "").lower()]
         if found:
-            self.list.add(self._card(*(self._entry_row(e) for e in found[:self.shown])))
+            self.list.add(self._card(*(self._entry_row(e) for e in found[:self.shown]), classes=("plain",)))
         else:
             empty = label("Nothing found" if find else "Nothing here yet", "empty")
             empty.set_xalign(0.5)
@@ -501,9 +643,7 @@ class YapWindow(Gtk.Window):
             self._draw_history()
 
         row.connect("clicked", copy)
-        gone = Gtk.Button.new_from_icon_name("window-close-symbolic", Gtk.IconSize.MENU)
-        gone.get_style_context().add_class("delete")
-        gone.set_tooltip_text("Delete")
+        gone = icon_button("close", "Delete", "delete", size=14)
         gone.set_halign(Gtk.Align.END)
         gone.set_valign(Gtk.Align.END)
         gone.connect("clicked", delete)
@@ -527,14 +667,11 @@ class YapWindow(Gtk.Window):
     def _show_download(self):
         if "offline" not in self.rows:
             return
-        p, on, text = yap_local.progress(), self.state["offline"], self.rows["offline"][1]
-        busy = p["state"] == "downloading"
-        text.set_text(f"Downloading… {p['percent']}%" if busy
-                      else p["error"] if p["state"] == "error" and on
-                      else "The download stopped. Switch it off and on to continue." if on and p["state"] == "none"
-                      else "On. Takes over whenever Groq can't" if on
-                      else "Takes over whenever Groq can't. 510 MB" if p["state"] != "ready"
-                      else "Takes over whenever Groq can't")
+        p, on = yap_local.progress(), self.state["offline"]
+        busy, failed = p["state"] == "downloading", on and p["state"] in ("error", "none")
+        self._say("offline", f"Downloading… {p['percent']}%" if busy
+                  else (p.get("error") or "The download stopped. Open yap again to continue.") if failed
+                  else "Stays on while Groq is off" if on and not self.state["groq"] else "", bad=failed)
         self.bar.set_visible(busy)
         self.bar.set_fraction(p["percent"] / 100)
         self.delete_download.set_visible(p["state"] == "ready" and not on)
@@ -559,8 +696,7 @@ class YapWindow(Gtk.Window):
             waiting = self.state["back"] and not yap_shell.running()
         except GLib.Error:
             waiting = False
-        self.rows["back"][1].set_text("On. Starts working the next time you log in" if waiting
-                                      else "Even if you switch tabs while talking")
+        self._say("back", "Starts working the next time you log in" if waiting else "")
 
 
 def prepare(display):

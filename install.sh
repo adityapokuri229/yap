@@ -8,25 +8,37 @@
 # Safe to run again; also migrates an old whisper-ptt install.
 set -euo pipefail
 
-REPO="https://github.com/adityapokuri229/yap.git"
+RELEASE="${YAP_RELEASE:-https://github.com/adityapokuri229/yap/releases/latest/download}"
 SRC="${YAP_DIR:-$HOME/.local/share/yap}"
 
 say() { printf '\033[1;32m==>\033[0m %s\n' "$*"; }
 
+install_from() {  # copy an unpacked release to where yap lives
+    mkdir -p "$SRC"
+    cp -rf "$1"/{yap,install.sh,ui,extension} "$1"/*.py "$SRC"/
+    rm -f "$SRC/yap_setup.py" "$SRC"/ui/geist*  # from older versions
+}
+
 # Three ways in: a git checkout (use it in place), an unpacked release tarball (copy it to
-# ~/.local/share/yap so the download folder can be deleted), or curl | bash (clone).
+# ~/.local/share/yap so the download folder can be deleted), or curl | bash (download the latest release).
 here="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || true)"
 if [[ -n "$here" && -f "$here/whisper_core.py" && -d "$here/.git" ]]; then
     SRC="$here"
 elif [[ -n "$here" && -f "$here/whisper_core.py" ]]; then
-    if [[ "$here" != "$SRC" ]]; then
-        mkdir -p "$SRC"
-        cp -rf "$here"/{yap,install.sh,ui,extension} "$here"/*.py "$SRC"/
-        rm -f "$SRC/yap_setup.py" "$SRC"/ui/geist-*.woff2  # from older versions
-    fi
+    [[ "$here" == "$SRC" ]] || install_from "$here"
+elif [[ -d "$SRC/.git" ]] && ! { [[ "$(git -C "$SRC" rev-parse --is-shallow-repository 2>/dev/null)" == true ]] &&
+        [[ -z "$(git -C "$SRC" status --porcelain 2>/dev/null)" ]]; }; then
+    echo "$SRC is your own git checkout: update it with git pull && ./update.sh" >&2
+    exit 1
 else
-    command -v git >/dev/null || { echo "Install git first." >&2; exit 1; }
-    if [[ -d "$SRC/.git" ]]; then git -C "$SRC" pull -q --ff-only; else git clone -q --depth 1 "$REPO" "$SRC"; fi
+    say "Downloading yap"
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' EXIT
+    for f in yap-linux.tar.gz checksums.txt; do curl -fsSL "$RELEASE/$f" -o "$tmp/$f"; done
+    (cd "$tmp" && grep ' yap-linux.tar.gz$' checksums.txt | sha256sum --check --quiet)
+    tar -xzf "$tmp/yap-linux.tar.gz" -C "$tmp"
+    install_from "$tmp/yap-linux"
+    rm -rf "$SRC/.git"  # older installers made a (shallow) git clone, which never updates itself
 fi
 cd "$SRC"
 

@@ -1,13 +1,15 @@
-"""Auto-update: once a day, install the latest GitHub release and restart.
+"""Auto-update: every few hours, install the latest GitHub release and restart.
 
-Each release ships checksums.txt (SHA-256 of every file); a download is used only if it matches.
-Always on for installed copies; skipped for git checkouts (developers update with git).
+Each release ships checksums.txt (SHA-256 of every file); a download is used only if it matches, and only if the new
+version starts on this computer (`--self-test`). Always on for installed copies; skipped for git checkouts (developers
+update with git).
 """
 
 import hashlib
 import io
 import json
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -22,7 +24,8 @@ import whisper_core as core
 
 REPO = "adityapokuri229/yap"
 FIRST_CHECK_S = 90
-EVERY_S = 24 * 3600
+EVERY_S = 6 * 3600
+RETRY_S = 15 * 60  # GitHub couldn't be reached
 FROZEN = getattr(sys, "frozen", False)
 
 
@@ -44,7 +47,8 @@ def _asset_name():
     if sys.platform == "win32":
         return "yap-windows.exe" if FROZEN else None
     if sys.platform == "darwin":
-        return "yap-macos.zip" if FROZEN else None
+        intel = platform.machine() == "x86_64"
+        return ("yap-macos-intel.zip" if intel else "yap-macos.zip") if FROZEN else None
     return "yap-linux.tar.gz"
 
 
@@ -52,8 +56,15 @@ def _linux_dir():
     return os.path.dirname(os.path.realpath(sys.argv[0]))
 
 
+def _mac_app():
+    return os.path.abspath(os.path.join(os.path.dirname(sys.executable), "..", ".."))  # yap.app
+
+
 def supported():
     if not _asset_name():
+        return False
+    if sys.platform == "darwin" and "/AppTranslocation/" in _mac_app():
+        core.log("no updates: move yap to the Applications folder and open it from there")
         return False
     if sys.platform.startswith("linux") and os.path.isdir(os.path.join(_linux_dir(), ".git")):
         return False  # a developer checkout: update with git pull
@@ -71,6 +82,32 @@ def _download_verified(release, name):
     return data
 
 
+def _check_starts(cmd):
+    """Never swap a working yap for one that can't start here."""
+    env = {**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"}
+    r = subprocess.run([*cmd, "--self-test"], env=env, timeout=120, capture_output=True)
+    if r.returncode:
+        raise RuntimeError(f"the new version doesn't start here: {r.stderr.decode(errors='replace').strip()[-300:]}")
+
+
+def _swap(new, current):
+    """Put `new` where `current` is. The old one is kept until that worked."""
+    old = current + ".old"
+    if os.path.isdir(old):
+        shutil.rmtree(old)
+    elif os.path.exists(old):
+        os.remove(old)
+    os.replace(current, old)  # Windows allows renaming a running .exe, but not overwriting it
+    try:
+        shutil.move(new, current)
+    except OSError:
+        if os.path.isdir(current):
+            shutil.rmtree(current)
+        os.replace(old, current)
+        raise
+    return old
+
+
 def _install_linux(data):
     dest = _linux_dir()
     with tempfile.TemporaryDirectory() as tmp:
@@ -82,6 +119,7 @@ def _install_linux(data):
                     raise RuntimeError("unsafe path in update archive")
                 tar.extractall(tmp)
         src = os.path.join(tmp, "yap-linux")
+        _check_starts([sys.executable, os.path.join(src, "yap")])
         for name in os.listdir(src):
             s, d = os.path.join(src, name), os.path.join(dest, name)
             if os.path.isdir(s):
@@ -94,58 +132,77 @@ def _install_linux(data):
 
 def _install_windows(data):
     exe = sys.executable
-    old = exe + ".old"
-    if os.path.exists(old):
-        os.remove(old)
-    with open(exe + ".new", "wb") as f:
+    new = os.path.splitext(exe)[0] + "-new.exe"
+    with open(new, "wb") as f:
         f.write(data)
-    os.replace(exe, old)  # Windows allows renaming a running .exe, not overwriting it
-    os.replace(exe + ".new", exe)
+    try:
+        _check_starts([new])
+        _swap(new, exe)
+    finally:
+        if os.path.exists(new):
+            os.remove(new)
     return [exe]
 
 
 def _install_macos(data):
-    app = os.path.abspath(os.path.join(os.path.dirname(sys.executable), "..", ".."))  # yap.app
+    app = _mac_app()
     with tempfile.TemporaryDirectory() as tmp:
         zpath = os.path.join(tmp, "yap.zip")
         with open(zpath, "wb") as f:
             f.write(data)
         subprocess.run(["ditto", "-x", "-k", zpath, tmp], check=True)  # keeps permissions and signature
-        new_app = os.path.join(tmp, "yap.app")
-        old = app + ".old"
-        shutil.rmtree(old, ignore_errors=True)
-        os.replace(app, old)
-        shutil.move(new_app, app)
-        shutil.rmtree(old, ignore_errors=True)
+        new = os.path.join(tmp, "yap.app")
+        _check_starts([os.path.join(new, "Contents", "MacOS", "yap")])
+        shutil.rmtree(_swap(new, app), ignore_errors=True)
     return ["open", "-n", app]
 
 
-def check_once(cfg, is_busy=lambda: False):
-    """Returns the new version if one was installed (the caller should restart)."""
+def newer_release():
+    """The latest release if it's newer than this copy, else None."""
     if not supported():
         return None
     release = json.loads(_get(f"https://api.github.com/repos/{REPO}/releases/latest"))
-    tag = release.get("tag_name", "")
-    if _ver(tag) <= _ver(core.__version__):
-        return None
-    core.log(f"update: downloading {tag}")
+    return release if _ver(release.get("tag_name", "")) > _ver(core.__version__) else None
+
+
+def install(release, is_busy=lambda: False):
+    """Returns the command that starts the new version."""
+    core.log(f"update: downloading {release['tag_name']}")
     data = _download_verified(release, _asset_name())
     while is_busy():  # never restart in the middle of a dictation
         time.sleep(1)
-    install = {"win32": _install_windows, "darwin": _install_macos}.get(sys.platform, _install_linux)
-    return tag, install(data)
+    return {"win32": _install_windows, "darwin": _install_macos}.get(sys.platform, _install_linux)(data)
+
+
+def run_once(is_busy) -> int:
+    """Check, and update if there is something new. Returns the seconds until the next check."""
+    try:
+        release = newer_release()
+    except (OSError, ValueError) as e:
+        core.log(f"update check failed: {e}")
+        return RETRY_S
+    if release:
+        try:
+            cmd = install(release, is_busy)
+        except Exception as e:  # noqa: BLE001 (keep this version; try again later)
+            core.log(f"update failed: {e}")
+            return EVERY_S
+        core.log(f"update: installed {release['tag_name']}, restarting")
+        restart(cmd)
+    return EVERY_S
 
 
 def restart(cmd):
     core.release_instance()
     if sys.platform.startswith("linux"):
         os.execv(cmd[0], cmd)  # same process (keeps the systemd service)
-    subprocess.Popen(cmd)
+    # Without the variable, the new .exe would take itself for a part of this one and use its files.
+    subprocess.Popen(cmd, env={**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"})
     os._exit(0)
 
 
-def start(cfg, is_busy):
-    """Background thread: check shortly after launch, then once a day."""
+def start(is_busy):
+    """Background thread: check shortly after launch, then every few hours."""
     if sys.platform == "win32":
         try:
             os.remove(sys.executable + ".old")
@@ -154,14 +211,11 @@ def start(cfg, is_busy):
 
     def loop():
         time.sleep(FIRST_CHECK_S)
+        due = 0
         while True:
-            try:
-                done = check_once(cfg, is_busy)
-                if done:
-                    core.log(f"update: installed {done[0]}, restarting")
-                    restart(done[1])
-            except Exception as e:  # noqa: BLE001 (offline, GitHub down, ...): try again tomorrow
-                core.log(f"update check failed: {e}")
-            time.sleep(EVERY_S)
+            # Look at the clock every minute: one long sleep would stand still while the laptop does.
+            if time.time() >= due or due - time.time() > EVERY_S:
+                due = time.time() + run_once(is_busy)
+            time.sleep(60)
 
     threading.Thread(target=loop, daemon=True).start()

@@ -6,14 +6,15 @@
 <title>yap</title>
 <!-- The Windows/macOS window (Linux: yap_window.py, same look). It talks to the Api class in yap_settings.py. -->
 <style>
-@font-face { font-family: "Geist"; src: url(__GEIST__) format("truetype"); font-weight: 100 900; }
+@font-face { font-family: "Inter"; src: url(__INTER__) format("truetype"); font-weight: 100 900; }
 :root {
   --bg: #08090a; --panel: #111215; --raised: #17181c; --line: #1f2125; --line-strong: #2e3136;
   --ink: #f4f4f5; --soft: #b6b9bf; --muted: #868a92; --bad: #f87171; color-scheme: dark;
+  --font: -apple-system, "Inter", system-ui, sans-serif;  /* San Francisco on a Mac */
 }
 * { box-sizing: border-box; margin: 0; }
 html, body { background: var(--bg); color: var(--ink); height: 100%; }
-body { font: 14px/1.4 "Geist", system-ui, sans-serif; letter-spacing: -.011em; -webkit-font-smoothing: antialiased;
+body { font: 14px/1.4 var(--font); letter-spacing: -.011em; -webkit-font-smoothing: antialiased;
   -webkit-user-select: none; user-select: none; overflow-x: hidden; }
 button { font: inherit; letter-spacing: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 :focus { outline: none; } :focus-visible { outline: 1.5px solid rgba(255, 255, 255, .4); outline-offset: 2px; }
@@ -22,26 +23,34 @@ html { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .45) transpar
 
 header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 20px; background: var(--bg); }
 h1 { flex: 1; font-size: 15px; font-weight: 600; } h1.mark { font-size: 22px; font-weight: 700; letter-spacing: -.04em; }
-#back { margin-left: -8px; padding: 6px 8px; border-radius: 8px; color: var(--muted); }
-#back:hover { background: var(--raised); color: var(--ink); }
+header button { height: 30px; border-radius: 8px; transition: background .14s ease, color .14s ease; }
+header button:hover { background: var(--raised); color: var(--ink); } header button:active { background: var(--line-strong); }
+#back { margin-left: -8px; width: 30px; color: var(--soft); } #back svg { width: 18px; height: 18px; display: block; margin: auto; }
+#to-history { margin-right: -10px; padding: 0 10px; font-size: 13.5px; color: var(--soft); }
+main { animation: in .16s ease; } @keyframes in { from { opacity: 0; transform: translateX(6px); } }
 main { padding: 4px 20px 24px; display: grid; gap: 16px; }
 .lead { color: var(--soft); font-size: 13.5px; }
 .under { color: var(--muted); font-size: 12.5px; padding: 0 4px; margin-top: 10px; }
 .big { font-size: 26px; font-weight: 600; letter-spacing: -.03em; margin-top: 48px; }
 
 .try { display: flex; align-items: center; gap: 12px; background: var(--panel); border: 1px solid var(--line-strong); border-radius: 26px; padding: 13px 22px; }
-.try textarea { flex: 1; resize: none; border: 0; background: none; color: var(--ink); font: 500 15px/21px "Geist", system-ui, sans-serif; height: 21px; max-height: 126px; padding: 0; }
+.try textarea { flex: 1; resize: none; border: 0; background: none; color: var(--ink); font: 500 15px/21px var(--font); height: 21px; max-height: 126px; padding: 0; }
 .try textarea::placeholder { color: var(--ink); } .try textarea:focus { outline: none; }
 .wave { display: flex; align-items: center; gap: 3px; } .wave i { width: 3px; border-radius: 2px; background: var(--ink); }
 
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
-.row { display: flex; align-items: center; gap: 16px; width: 100%; padding: 11px 16px; text-align: left; cursor: pointer; }
-.row + .row { border-top: 1px solid var(--line); } .row:hover { background: rgba(255, 255, 255, .025); }
-.row > span:first-child { flex: 1; min-width: 0; }
-.row b { display: block; font-weight: 500; } .row small { display: block; font-size: 12.5px; color: var(--muted); margin-top: 1px; }
-.row .value { color: var(--muted); font-size: 13px; } .row .value::after { content: "›"; font-size: 17px; line-height: 1; margin-left: 9px; }
-.switch { flex-shrink: 0; width: 46px; height: 24px; border-radius: 99px; background: #2a2c31; position: relative; transition: background .14s ease; }
-.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #9b9ea6; transition: transform .14s ease; }
+.row { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 47px; padding: 11px 14px; text-align: left; cursor: pointer; position: relative; transition: background .12s ease; }
+.row + .row::before { content: ""; position: absolute; top: 0; left: 46px; right: 0; height: 1px; background: var(--line); }
+.plain .row + .row::before { left: 0; }
+.row[data-go]:hover, .plain .row:hover { background: rgba(255, 255, 255, .025); } .row[data-go]:active { background: rgba(255, 255, 255, .05); }
+.row > svg { width: 18px; height: 18px; flex-shrink: 0; opacity: .72; }
+.row > .text { flex: 1; min-width: 0; }
+.row b { font-weight: 500; } .row small { display: block; font-size: 12.5px; color: var(--muted); margin-top: 1px; }
+.row .value { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 13px; } .value svg { width: 16px; height: 16px; opacity: .55; }
+#tip { position: fixed; z-index: 3; max-width: 292px; padding: 8px 12px; font-size: 12.5px; background: #1d1f24; border: 1px solid #363a41; border-radius: 10px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .4), 0 8px 20px rgba(0, 0, 0, .5); opacity: 0; transition: opacity .13s ease; pointer-events: none; } #tip.on { opacity: 1; }
+.switch { flex-shrink: 0; width: 46px; height: 24px; border-radius: 99px; background: #2a2c31; position: relative; transition: background .18s ease; }
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #9b9ea6; transition: transform .2s cubic-bezier(.3, 1.2, .5, 1), background .18s ease; }
 [aria-checked=true] .switch { background: var(--ink); } [aria-checked=true] .switch::after { background: var(--bg); transform: translateX(22px); }
 
 input { width: 100%; font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line-strong); border-radius: 10px; height: 40px; padding: 0 14px; -webkit-user-select: text; user-select: text; }
@@ -51,15 +60,15 @@ input::placeholder { color: #6d7179; } input:focus { border-color: #565a63; outl
 .fields { display: flex; gap: 8px; } .links { display: flex; gap: 20px; }
 .status { color: var(--muted); font-size: 12.5px; min-height: 18px; } .status.bad { color: var(--bad); }
 .said { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
-.row .delete { color: var(--muted); opacity: 0; padding: 4px 6px; } .row:hover .delete, .delete:focus-visible { opacity: 1; } .delete:hover { color: var(--ink); }
+.row .delete { color: var(--muted); opacity: 0; padding: 4px 6px; border-radius: 6px; } .row:hover .delete, .delete:focus-visible { opacity: 1; } .delete:hover { color: var(--ink); }
 .empty { text-align: center; color: var(--muted); padding: 72px 0; } .center { justify-self: center; }
 </style>
 </head>
 <body>
 <header>
-  <button id="back" class="hidden" aria-label="Back">‹</button>
+  <button id="back" class="hidden" aria-label="Back">{{icon:previous}}</button>
   <h1 id="title"></h1>
-  <button id="to-history" class="quiet" style="color:var(--soft)">History</button>
+  <button id="to-history" class="quiet">History</button>
 </header>
 
 <main data-page="welcome" class="hidden">
@@ -76,13 +85,13 @@ input::placeholder { color: #6d7179; } input:focus { border-color: #565a63; outl
     <p class="under">Let go, and the text appears where your cursor is.</p>
   </div>
   <div class="card">
-    <button class="row" role="switch" data-set="tidy"><span><b>Tidy up</b><small>Removes um and uh, fixes slips, makes lists</small></span><span class="switch"></span></button>
-    <button class="row" role="switch" data-set="casual"><span><b>Casual speech</b><small>Keeps slang and Hinglish the way you say it</small></span><span class="switch"></span></button>
-    <button class="row" role="switch" data-set="clipboard"><span><b>Copy to clipboard</b><small>Every dictation, as well as typing it</small></span><span class="switch"></span></button>
+    <button class="row" role="switch" data-set="tidy" data-about="{{about:tidy}}">{{icon:tidy}}<span class="text"><b>Tidy up</b></span><span class="switch"></span></button>
+    <button class="row" role="switch" data-set="casual" data-about="{{about:casual}}">{{icon:casual}}<span class="text"><b>Casual speech</b></span><span class="switch"></span></button>
+    <button class="row" role="switch" data-set="clipboard" data-about="{{about:clipboard}}">{{icon:clipboard}}<span class="text"><b>Copy to clipboard</b></span><span class="switch"></span></button>
   </div>
   <div class="card">
-    <button class="row" data-go="names"><span><b>Names</b></span><span class="value" id="names-value"></span></button>
-    <button class="row" data-go="groq"><span><b>Groq</b></span><span class="value" id="groq-value"></span></button>
+    <button class="row" data-go="names">{{icon:names}}<span class="text"><b>Names</b></span><span class="value"><span id="names-value"></span>{{icon:next}}</span></button>
+    <button class="row" data-go="groq">{{icon:groq}}<span class="text"><b>Groq</b></span><span class="value"><span id="groq-value"></span>{{icon:next}}</span></button>
   </div>
   <p class="under" id="version" style="margin-top:0"></p>
 </main>
@@ -90,7 +99,7 @@ input::placeholder { color: #6d7179; } input:focus { border-color: #565a63; outl
 <main data-page="history" class="hidden">
   <input id="search" placeholder="Search">
   <div id="list"></div>
-  <div class="card"><button class="row" role="switch" data-set="history"><span><b>Save history</b><small>Only on this computer</small></span><span class="switch"></span></button></div>
+  <div class="card"><button class="row" role="switch" data-set="history" data-about="{{about:history}}">{{icon:history}}<span class="text"><b>Save history</b></span><span class="switch"></span></button></div>
   <button class="quiet center" id="clear">Clear all</button>
 </main>
 
@@ -101,10 +110,12 @@ input::placeholder { color: #6d7179; } input:focus { border-color: #565a63; outl
 </main>
 
 <main data-page="groq" class="hidden">
-  <p class="lead">Your voice is sent to Groq to be turned into text, free for about 200 dictations a day.</p>
+  <p class="lead">Groq turns your voice into text in its cloud, free for about 200 dictations a day.</p>
   <div><input class="key" type="password" placeholder="Paste a new key"><p class="status" style="margin-top:8px"></p></div>
   <div class="links"><button class="quiet get-key">Get a free key</button><button class="quiet" id="remove-key">Remove key</button></div>
 </main>
+
+<div id="tip"></div>
 
 <script>
 const $ = s => document.querySelector(s), all = s => [...document.querySelectorAll(s)];
@@ -129,8 +140,8 @@ async function refresh() {
   state = await api("state");
   all("[data-set]").forEach(b => b.setAttribute("aria-checked", !!state[b.dataset.set]));
   $("#names-value").textContent = state.words.length || "None yet";
-  $("#groq-value").textContent = state.key ? "Connected" : "Not connected";
-  $("#remove-key").classList.toggle("hidden", !state.key);
+  $("#groq-value").textContent = state.groq ? "Connected" : "Not connected";
+  $("#remove-key").classList.toggle("hidden", !state.has_key);
   $("#version").textContent = "yap " + state.version;
   drawNames();
 }
@@ -138,6 +149,17 @@ async function set(name, value) { await api("set", name, value); await refresh()
 
 all("[data-set]").forEach(b => b.onclick = () => set(b.dataset.set, b.getAttribute("aria-checked") !== "true"));
 all("[data-go]").forEach(b => b.onclick = () => go(b.dataset.go));
+let resting;  // what a row does, while the pointer rests on it
+const hideTip = () => { clearTimeout(resting); $("#tip").classList.remove("on"); };
+all("[data-about]").forEach(row => {
+  const show = () => {
+    const tip = $("#tip"), title = row.querySelector("b").getBoundingClientRect(); tip.textContent = row.dataset.about;
+    const top = title.top - tip.offsetHeight - 7;
+    tip.style.left = title.left - 13 + "px"; tip.style.top = (top < 4 ? title.bottom + 7 : top) + "px"; tip.classList.add("on");
+  };
+  row.addEventListener("mouseenter", () => { hideTip(); resting = setTimeout(show, 450); });
+  row.addEventListener("mouseleave", hideTip); row.addEventListener("click", hideTip);
+});
 all(".get-key").forEach(b => b.onclick = () => api("open_keys_page"));
 $("#back").onclick = () => go("home"); $("#to-history").onclick = () => go("history");
 addEventListener("keydown", e => { if (e.key === "Escape" && TITLES[page]) go("home"); });
@@ -167,9 +189,9 @@ $("#add").onsubmit = async e => {
 };
 function drawNames() {
   const rows = state.words.map(w => make("div", { className: "row", style: "cursor:default" },
-    make("span", {}, make("b", { textContent: w.word }), make("small", { textContent: w.sounds ? "heard as " + w.sounds : "" })),
+    make("span", { className: "text" }, make("b", { textContent: w.word }), make("small", { textContent: w.sounds ? "heard as " + w.sounds : "" })),
     make("button", { className: "quiet", textContent: "Remove", onclick: () => set("words", state.words.filter(x => x.word !== w.word)) })));
-  $("#names").replaceChildren(...(rows.length ? [make("div", { className: "card" }, ...rows)] : []));
+  $("#names").replaceChildren(...(rows.length ? [make("div", { className: "card plain" }, ...rows)] : []));
 }
 
 function when(t) {
@@ -183,11 +205,11 @@ function drawHistory() {
     const small = make("small", { textContent: when(e.t) });
     return make("div", { className: "row", title: "Click to copy", onclick: async () => {
       await navigator.clipboard.writeText(e.text); small.textContent = "Copied"; setTimeout(() => small.textContent = when(e.t), 1200);
-    } }, make("span", {}, make("span", { className: "said", textContent: e.text }), small),
+    } }, make("span", { className: "text" }, make("span", { className: "said", textContent: e.text }), small),
       make("button", { className: "delete", textContent: "✕", ariaLabel: "Delete", onclick: async ev => {
         ev.stopPropagation(); await api("delete_history", e.t); entries = entries.filter(x => x !== e); drawHistory(); } }));
   });
-  $("#list").replaceChildren(rows.length ? make("div", { className: "card" }, ...rows)
+  $("#list").replaceChildren(rows.length ? make("div", { className: "card plain" }, ...rows)
     : make("div", { className: "empty", textContent: find ? "Nothing found" : "Nothing here yet" }));
   if (found.length > shown) $("#list").append(make("button", { className: "quiet", textContent: "Show older",
     style: "display:block;margin:12px auto 0", onclick: () => { shown += 40; drawHistory(); } }));

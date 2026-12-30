@@ -1,0 +1,89 @@
+# Changelog
+
+yap updates itself, so you don't have to do anything to get a new version. The newest version is at the top.
+
+## 0.3.0
+
+**New**
+
+- A new window on every system: one page of switches. Rest the pointer on one to see what it does. Changes are saved right
+  away.
+- **History.** Find an earlier dictation, click to copy it, delete one or all of them. It stays on your computer and can be
+  switched off.
+- **Names.** Teach yap how to spell names and words, and what it often hears instead.
+- **Casual speech** switch: keeps slang and Hinglish the way you say it.
+- `Esc` cancels a dictation while you hold the keys.
+- When something goes wrong, the pill says what: no internet, a muted microphone, a wrong key, or a used-up limit.
+- Linux: **Work without internet** downloads a voice model that takes over when Groq can't be reached. Off by default.
+- Linux: a **Groq** switch. When it's off, nothing you say leaves your computer.
+- Linux with GNOME: **Return to where you started** puts the text into the field you started in, even if you switched tabs or
+  windows while talking. Off by default.
+- Linux: pick another shortcut (`Ctrl+Alt`, `Ctrl+Super` or the right `Ctrl`).
+- macOS: a build for Macs with an Intel chip.
+
+**Faster**
+
+- Your voice is sent while you are still talking. Long dictations are ready about as fast as short ones.
+- The microphone opens as soon as you press the keys, so the first word isn't cut.
+- Clean-up is skipped when a sentence has nothing to fix.
+- Linux: the window opens in a fraction of a second. It no longer needs a browser engine.
+
+**More reliable**
+
+- If Groq is slow or its free limit is used up, a second Whisper model is asked. Groq has allowed 100 requests a day for each
+  model since December 2026.
+- One stuck request no longer holds up the next dictation.
+- Quiet voices are turned up before they are sent.
+- Updates are checked every 6 hours, also after the computer was asleep. A new version must start on your computer before it
+  replaces the old one.
+- Windows: yap restarts by itself after an update. Older versions install the update to 0.3.0 but don't come back: open yap once from
+  the Start menu.
+- Linux: the one-line install now installs a copy that updates itself. Older ones never did: run the command once more.
+- Your words are no longer written to the system log on Linux.
+
+**Changed**
+
+- **Tidy up** replaces the Smart and Light clean-up choice. The old settings still work in the config file.
+- The new voice model replaces whisper.cpp as the way to work offline. An existing whisper.cpp model is still used as a last
+  resort.
+
+## 0.2.7 (2026-12-27)
+
+- Linux: the start of a dictation no longer gets cut when it is also copied to the clipboard.
+
+## 0.2.6 (2026-12-21)
+
+- New switch: also copy each dictation to the clipboard. The text is still typed.
+
+## 0.2.5 (2026-12-14)
+
+- Dashes, curly quotes and dots are typed as plain keyboard characters. Some web forms garbled the words after them.
+
+## 0.2.4 (2026-12-14)
+
+- Whisper sometimes added the style hint to the end of real speech. Those sentences are removed now.
+
+## 0.2.3 (2026-12-12)
+
+- The settings window opens about 0.8 seconds faster.
+
+## 0.2.2 (2026-12-12)
+
+- yap waits until you have let go of `Ctrl`, `Shift` and `Alt` before it types. On Linux, Caps Lock no longer changes the text.
+- Updates are always on. The Save button is always visible.
+
+## 0.2.1 (2026-12-12)
+
+- Clicks from a microphone that wakes up are no longer typed as words. The pill disappears the moment you let go.
+
+## 0.2.0 (2026-12-12)
+
+- A settings window in the app menu on every system, automatic updates, and a download for Linux (`yap-linux.tar.gz`).
+
+## 0.1.1 (2026-12-12)
+
+- New fonts and colours.
+
+## 0.1.0 (2026-12-12)
+
+- First release as yap: hold `Ctrl+Shift`, talk, let go. With a one-line installer for Linux and downloads for Windows and macOS.

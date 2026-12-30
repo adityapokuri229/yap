@@ -14,10 +14,10 @@ gi.require_version("PangoCairo", "1.0")
 from gi.repository import GLib, Gtk, Pango, PangoCairo  # noqa: E402
 
 def load_font():
-    """Make the bundled Geist font available to this process (before any text is laid out)."""
+    """Make the bundled Inter font available to this process (before any text is laid out)."""
     try:
         fontconfig = ctypes.CDLL("libfontconfig.so.1")
-        path = os.path.join(os.path.dirname(os.path.realpath(__file__)), "ui", "geist.ttf")
+        path = os.path.join(os.path.dirname(os.path.realpath(__file__)), "ui", "inter.ttf")
         fontconfig.FcConfigAppFontAddFile(None, path.encode())
     except (OSError, AttributeError):
         pass  # the system font is fine too
@@ -101,7 +101,7 @@ class GtkPill(Gtk.Window):
         self.state, self.text, self.level = "", "", 0.0
         self.bars, self.timer, self.width = [0.0] * BARS, 0, 0
         self.layout = self.create_pango_layout("")
-        self.layout.set_font_description(Pango.FontDescription("Geist, Adwaita Sans, Inter, Sans Medium 9.5"))
+        self.layout.set_font_description(Pango.FontDescription("Inter, Adwaita Sans, Sans Medium 9.5"))
         self.connect("draw", self._draw)
         self.add_events(1 << 8)  # button press
         self.connect("button-press-event", lambda _w, e: self.state == "ready" and on_click(e.button))

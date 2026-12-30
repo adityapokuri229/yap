@@ -4,25 +4,25 @@ on: [push, pull_request]
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with: { python-version: "3.12" }
       - run: pip install numpy
-      - name: Compile
-        run: python -m py_compile *.py yap && node --check --input-type=module < extension/extension.js
-      - name: Shell syntax
-        run: bash -n install.sh && sh -n update.sh
-      - name: Tests
-        run: python tests/test_core.py
-      - name: Core self-test
+      - name: App, core and updater
         run: |
-          python - <<'PY'
-          import whisper_core as c
-          assert c.needs_setup({"groq_api_key": "", "force_local": False})
-          assert not c.needs_setup({"groq_api_key": "gsk_x"})
-          assert c.echoes_prompt(c.HINGLISH_HINT, c.HINGLISH_HINT)
-          assert not c.echoes_prompt("I'll send the report tomorrow.", c.HINGLISH_HINT)
-          print("ok")
-          PY
+          python tests/test_core.py
+          python tests/test_app.py
+          python tests/test_update.py
+        shell: bash
+      - name: Everything compiles
+        if: runner.os == 'Linux'
+        run: |
+          python -m py_compile *.py tests/*.py yap
+          node --check --input-type=module < extension/extension.js
+          bash -n install.sh && sh -n update.sh

@@ -319,9 +319,35 @@ def test_settings():
     settings.set("casual", False)
     settings.set("casual", True)
     assert core.load_config()["whisper_prompt"] == "my own", "a custom hint survives off and on"
-    assert settings.state()["key"] == ""  # force_local: Groq isn't used
+    assert not settings.state()["groq"] and settings.state()["has_key"]  # force_local: Groq isn't used
     settings.set("key", " new ")
-    assert settings.state()["key"] == "new" and not settings.state()["needs_setup"]
+    assert settings.state()["groq"] and not settings.state()["needs_setup"]
+    assert core.load_config()["groq_api_key"] == "new"
+
+
+def test_groq_can_be_switched_off():
+    import yap_settings
+
+    core.CONFIG_PATH = os.path.join(tempfile.mkdtemp(), "config.json")
+    settings, downloads = yap_settings.Settings(), []
+    settings.linux = True
+    yap_local.start_download, yap_local.stop_download = lambda: downloads.append("start"), lambda: downloads.append("stop")
+
+    def switches():
+        s = settings.state()
+        return s["groq"], s["offline"]
+    settings.set("key", "gsk_x")
+    assert switches() == (True, False)
+    settings.set("groq", False)
+    assert switches() == (False, True) and downloads == ["start"], "the model on this computer takes over"
+    assert core.groq_key(core.load_config()) == "" and not settings.state()["needs_setup"]
+    settings.set("offline", False)
+    assert switches() == (False, True), "both off would leave nobody listening"
+    settings.set("groq", True)
+    assert switches() == (True, True)
+    assert core.groq_key(core.load_config()) == "gsk_x", "the key is still there"
+    settings.set("offline", False)
+    assert switches() == (True, False) and downloads == ["start", "stop"]
 
 
 if __name__ == "__main__":

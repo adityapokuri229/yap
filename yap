@@ -95,6 +95,7 @@ class App:
     def apply_settings(self):
         """Follow the optional extras (GTK thread)."""
         self.inserter.fields.follow(bool(CFG.get("return_to_field")))
+        yap_local.ENGINE.idle_exit_s = yap_local.IDLE_EXIT_S * (1 if core.groq_key(CFG) else 10)  # doing all the work
         if not CFG.get("local_voice"):
             threading.Thread(target=yap_local.ENGINE.stop, daemon=True).start()
         return False
@@ -202,6 +203,8 @@ class App:
                 return
             t0 = time.monotonic()
             pcm = d.mic.finish()
+            if not core.groq_key(CFG) and CFG.get("local_voice") and not yap_local.installed():
+                raise core.TranscriptionError(f"Voice model downloading, {yap_local.progress()['percent']}%")
             text = core.transcribe(pcm, CFG, self._backup(d, pcm), offline=bool(d.phrases), upload=d.upload)
             if not text:
                 long_enough = len(pcm) > core.BYTES_PER_SEC * 0.6
@@ -213,7 +216,7 @@ class App:
             core.log(f"done {(time.monotonic() - t0) * 1000:.0f} ms after release")
         except core.TranscriptionError as e:
             core.log(str(e))
-            self._show_if_newest(d, "error", self._short_error(e), 4)
+            self._show_if_newest(d, "error", core.short_error(e), 4)
         except Exception as e:  # noqa: BLE001 (never leave the pill hanging)
             core.log(f"failed: {e!r}")
             self._show_if_newest(d, "error", "Something went wrong", 3)
@@ -227,19 +230,6 @@ class App:
     def _show_if_newest(self, d, state, text, seconds):
         if d is self.current:
             self.pill.show(state, text, seconds) if text else self.pill.hide()
-
-    @staticmethod
-    def _short_error(e) -> str:
-        s = str(e)
-        if isinstance(e, core.NoSoundError):
-            return "Your microphone is silent or muted"
-        if isinstance(e, core.OfflineError):
-            return "You're offline"
-        if "HTTP 401" in s:
-            return "Groq didn't accept your key"
-        if isinstance(e, core.LimitError):
-            return "Groq's free limit reached, " + ("wait a minute" if e.wait <= 90 else "try again later")
-        return s if len(s) < 60 else "Couldn't transcribe that"
 
     def _deliver(self, d, text):
         if CFG.get("keep_history", True):
@@ -456,10 +446,16 @@ def main():
         GLib.idle_add(app.open_window)
     else:
         GLib.timeout_add_seconds(15, app.prepare_window)
-    updater.start(CFG, is_busy=lambda: app.busy)
+    updater.start(is_busy=lambda: app.busy)
     signal.signal(signal.SIGTERM, lambda *_: os._exit(0))  # a clean exit at logout and on restart
     Gtk.main()
 
 
 if __name__ == "__main__":
-    main()
+    if "--self-test" in sys.argv:  # the updater asks a new version whether it starts here
+        import updater  # noqa: F401
+        import yap_window  # noqa: F401
+
+        print(f"yap {core.__version__}")
+    else:
+        main()

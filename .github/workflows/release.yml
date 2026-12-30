@@ -1,5 +1,7 @@
 name: Release
 
+# On a version tag: build for every system, try each build out, and only then publish.
+# Started by hand it does the same without publishing.
 on:
   push:
     tags: ["v*"]
@@ -11,24 +13,40 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
+    defaults:
+      run: { shell: bash }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with: { python-version: "3.12" }
-      - run: pip install -r requirements.txt pyinstaller
+      - run: pip install -r requirements.txt pyinstaller pillow
       - name: Build
         run: pyinstaller --onefile --noconsole --name yap-windows --icon ui/icon.ico --add-data "ui;ui" --hidden-import yap_settings --collect-submodules pynput --collect-submodules webview yap.py
-      - name: Smoke test
-        run: dist\yap-windows.exe --version
-        shell: cmd
-      - uses: actions/upload-artifact@v4
-        with: { name: windows, path: dist/yap-windows.exe }
+      - name: It starts, and shows the pill and the window
+        run: |
+          dist/yap-windows.exe --self-test
+          dist/yap-windows.exe --self-test window & app=$!
+          mkdir pictures
+          for i in $(seq 12); do sleep 2; python -c "from PIL import ImageGrab; ImageGrab.grab().save('pictures/windows-$i.png')" || true; done
+          wait $app
+      - name: It can update itself
+        run: python tests/update_for_real.py
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: pictures-windows, path: pictures }
+      - uses: actions/upload-artifact@v7
+        with: { name: build-windows, path: dist/yap-windows.exe }
 
   macos:
-    runs-on: macos-latest
+    strategy:
+      matrix:
+        include:
+          - { os: macos-latest, file: yap-macos }
+          - { os: macos-15-intel, file: yap-macos-intel }
+    runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with: { python-version: "3.12" }
       - run: pip install -r requirements.txt pyinstaller
       - name: Build
@@ -36,39 +54,56 @@ jobs:
           pyinstaller --windowed --name yap --icon ui/icon.icns --add-data "ui:ui" --hidden-import yap_settings --osx-bundle-identifier io.github.yap --collect-submodules pynput --collect-submodules webview yap.py
           plutil -insert NSMicrophoneUsageDescription -string "yap records your voice while you hold Ctrl+Shift." dist/yap.app/Contents/Info.plist
           codesign --force --deep -s - dist/yap.app
-          ditto -c -k --keepParent dist/yap.app yap-macos.zip
-      - name: Smoke test
-        run: dist/yap.app/Contents/MacOS/yap --version
-      - uses: actions/upload-artifact@v4
-        with: { name: macos, path: yap-macos.zip }
+          ditto -c -k --keepParent dist/yap.app ${{ matrix.file }}.zip
+      - name: It starts, and shows the pill and the window
+        run: |
+          dist/yap.app/Contents/MacOS/yap --self-test
+          dist/yap.app/Contents/MacOS/yap --self-test window & app=$!
+          mkdir pictures
+          for i in $(seq 12); do sleep 2; screencapture -x pictures/${{ matrix.file }}-$i.png || true; done
+          wait $app
+      - name: It can update itself
+        run: python tests/update_for_real.py
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: "pictures-${{ matrix.file }}", path: pictures }
+      - uses: actions/upload-artifact@v7
+        with: { name: "build-${{ matrix.file }}", path: "${{ matrix.file }}.zip" }
 
   linux:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Tarball
         run: |
           mkdir yap-linux
           cp -r yap whisper_core.py yap_*.py updater.py install.sh ui extension LICENSE README.md yap-linux/
           chmod +x yap-linux/yap yap-linux/install.sh
           tar -czf yap-linux.tar.gz yap-linux
-      - uses: actions/upload-artifact@v4
-        with: { name: linux, path: yap-linux.tar.gz }
+      - name: It starts
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-atspi-2.0 python3-numpy python3-evdev xvfb
+          xvfb-run /usr/bin/python3 yap-linux/yap --self-test
+      - uses: actions/upload-artifact@v7
+        with: { name: build-linux, path: yap-linux.tar.gz }
 
   release:
     needs: [windows, macos, linux]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
-        with: { merge-multiple: true }
+      - uses: actions/download-artifact@v8
+        with: { pattern: build-*, merge-multiple: true }
       - name: Checksums (the in-app updater verifies these)
-        run: sha256sum yap-windows.exe yap-macos.zip yap-linux.tar.gz > checksums.txt
-      - uses: softprops/action-gh-release@v2
+        run: sha256sum yap-windows.exe yap-macos.zip yap-macos-intel.zip yap-linux.tar.gz | tee checksums.txt
+      - uses: softprops/action-gh-release@v3
         with:
+          fail_on_unmatched_files: true
           files: |
             yap-windows.exe
             yap-macos.zip
+            yap-macos-intel.zip
             yap-linux.tar.gz
             checksums.txt
           generate_release_notes: true
@@ -78,6 +113,9 @@ jobs:
 
             **Windows:** download `yap-windows.exe` and run it (SmartScreen: More info → Run anyway).
 
-            **macOS:** download `yap-macos.zip`, unzip, right-click yap → Open. Allow Microphone, Accessibility and Input Monitoring.
+            **macOS:** download `yap-macos.zip` (Apple chip) or `yap-macos-intel.zip` (Intel), unzip, move yap to Applications, then right-click it → Open. Allow Microphone, Accessibility and Input Monitoring.
+
+            Already have yap? It updates itself. On Windows, versions before 0.3.0 install the update but can't restart: open yap once from the Start menu.
+            On Linux, if you installed an older version with the one-line command, run that command once more: that copy never updated itself, this one does.
 
             You'll need a free Groq API key: https://console.groq.com/keys

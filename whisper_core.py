@@ -154,6 +154,20 @@ def reload_config(cfg: dict) -> bool:
     return True
 
 
+def short_error(e) -> str:
+    """What the pill says when a dictation didn't work."""
+    s = str(e)
+    if isinstance(e, NoSoundError):
+        return "Your microphone is silent or muted"
+    if isinstance(e, OfflineError):
+        return "You're offline"
+    if "HTTP 401" in s:
+        return "Groq didn't accept your key"
+    if isinstance(e, LimitError):
+        return "Groq's free limit reached, " + ("wait a minute" if e.wait <= 90 else "try again later")
+    return s if len(s) < 60 else "Couldn't transcribe that"
+
+
 def single_instance(port: int = 47219) -> bool:
     """True for the first yap process; later launches should just open the settings window."""
     global _instance_lock

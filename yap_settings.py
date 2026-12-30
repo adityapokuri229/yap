@@ -5,9 +5,12 @@ system WebView2 / WKWebView). Every change is saved right away; the running app 
 """
 
 import base64
+import html
 import os
+import re
 import sys
 import threading
+import time
 import webbrowser
 
 HERE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.realpath(__file__)))
@@ -15,8 +18,19 @@ sys.path.insert(0, HERE)
 import whisper_core as core  # noqa: E402
 
 UI = os.path.join(HERE, "ui")
-SIZE = (440, 660)
+SIZE = (440, 600)
 KEYS_URL = "https://console.groq.com/keys"
+ABOUT = {  # what each switch does, shown while the pointer rests on its row
+    "tidy": "Removes um and uh, fixes slips (\"7, no, 8\" becomes 8) and turns spoken lists into real ones.",
+    "casual": "Keeps slang and Hinglish the way you say it.",
+    "clipboard": "Copies every dictation too, as well as typing it.",
+    "back": "Switch tabs or windows while you talk: the text still goes to the field you started in.",
+    "groq": "Turns your voice into text in its cloud. The fastest and most accurate way. Off: nothing you say leaves this "
+            "computer.",
+    "offline": "A voice model on this computer takes over whenever Groq can't. 510 MB. It knows English and 24 other "
+               "European languages, but no Hindi.",
+    "history": "Kept in a file on this computer that only you can read.",
+}
 
 
 class Settings:
@@ -31,7 +45,8 @@ class Settings:
     def state(self) -> dict:
         c = self.cfg = core.load_config()
         return {
-            "key": core.groq_key(c),
+            "groq": bool(core.groq_key(c)),
+            "has_key": bool(c.get("groq_api_key", "").strip()),
             "tidy": bool(c.get("use_llm")),
             "casual": bool(c.get("whisper_prompt", "").strip()),
             "clipboard": bool(c.get("copy_to_clipboard")),
@@ -50,6 +65,11 @@ class Settings:
             c = self.cfg = core.load_config()
             if name == "key":
                 c["groq_api_key"], c["force_local"] = value.strip(), False
+            elif name == "groq" and self.linux:
+                # Off: never contact Groq. Then the model on this computer has to be on.
+                c["force_local"] = not value
+                if not value and not c.get("local_voice"):
+                    self._offline(c, True)
             elif name == "tidy":
                 c["use_llm"] = value
                 if value:
@@ -67,10 +87,8 @@ class Settings:
                 c["dictionary"] = [{"word": str(w["word"])[:80], "sounds": str(w.get("sounds", ""))[:200]}
                                    for w in value[:500]]
             elif name == "offline" and self.linux:
-                import yap_local
-
-                c["local_voice"] = value
-                yap_local.start_download() if value else yap_local.stop_download()
+                if value or core.groq_key(c):  # one of the two has to listen
+                    self._offline(c, value)
             elif name == "back" and self.linux:
                 import yap_shell
 
@@ -78,6 +96,13 @@ class Settings:
                 yap_shell.turn_on(c) if value else yap_shell.turn_off(c)
             core.save_config(c)
         return True
+
+    @staticmethod
+    def _offline(c, on):
+        import yap_local
+
+        c["local_voice"] = on
+        yap_local.start_download() if on else yap_local.stop_download()
 
     @staticmethod
     def check_key(key: str) -> str:
@@ -110,26 +135,49 @@ class Api(Settings):
 
 
 def page_html() -> str:
-    with open(os.path.join(UI, "settings.html"), encoding="utf-8") as f:
-        html = f.read()
-    with open(os.path.join(UI, "geist.ttf"), "rb") as f:
-        return html.replace("__GEIST__", "data:font/ttf;base64," + base64.b64encode(f.read()).decode())
+    """The page as one string: icons, explanations and the font are filled in, so nothing else has to be loaded."""
+    def read(*path):
+        with open(os.path.join(UI, *path), "rb") as f:
+            return f.read()
+
+    def fill(match):
+        kind, name = match.groups()
+        if kind == "about":
+            return html.escape(ABOUT[name])
+        return " ".join(read("icons", f"yap-{name}.svg").decode().replace("#ffffff", "currentColor").split())
+
+    page = re.sub(r"\{\{(icon|about):(\w+)\}\}", fill, read("settings.html").decode())
+    return page.replace("__INTER__", "data:font/ttf;base64," + base64.b64encode(read("inter.ttf")).decode())
 
 
-def run_settings() -> bool:
-    """Windows/macOS: show the window until it is closed. True once yap has what it needs."""
+def run_settings(test=False) -> bool:
+    """Windows/macOS: show the window until it is closed. True once yap has what it needs.
+
+    `test` closes it as soon as the page has drawn itself (the release workflow opens the real window this way).
+    """
     import webview
 
-    api = Api()
-    width, height = SIZE
+    drawn = threading.Event()
+
+    class TestApi(Api):
+        def ready(self):
+            super().ready()
+            drawn.set()
+            time.sleep(6)  # time for a picture
+            self._window.destroy()
+
+    api = TestApi() if test else Api()
+    width, height = SIZE[0], 520  # fewer rows than on Linux
     try:
         height = min(height, int(webview.screens[0].height * 0.85))
     except Exception:  # noqa: BLE001 (screen info unavailable: keep the default size)
         pass
     api._window = webview.create_window("yap", html=page_html(), js_api=api, width=width, height=height,
                                         min_size=(380, 480), background_color="#08090a", hidden=True)
+    if test:
+        threading.Timer(60, lambda: drawn.is_set() or os._exit(1)).start()
     webview.start()
-    return not core.needs_setup(core.load_config())
+    return drawn.is_set() if test else not core.needs_setup(core.load_config())
 
 
 if __name__ == "__main__":

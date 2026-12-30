@@ -89,6 +89,7 @@ class Engine:
         self.proc = None
         self.lock = threading.Lock()
         self.last_used = 0.0
+        self.idle_exit_s = IDLE_EXIT_S
 
     def warm(self):
         """Load the model in the background, while the user is still talking."""
@@ -118,7 +119,7 @@ class Engine:
         while proc.poll() is None:
             time.sleep(10)
             with self.lock:
-                if time.monotonic() - self.last_used > IDLE_EXIT_S:
+                if time.monotonic() - self.last_used > self.idle_exit_s:
                     self._stop()
                     return
 
