@@ -20,7 +20,7 @@ flowchart TD
     speech -- no --> nothing["Nothing is typed"]
     speech -- yes --> turbo["Groq whisper-large-v3-turbo"]
     turbo -- "slow, failed or limit used up" --> large["Groq whisper-large-v3"]
-    large -- "slow, failed or limit used up" --> local["Parakeet Ultra<br>on this computer (Linux, optional)"]
+    large -- "slow, failed or limit used up" --> local["Parakeet TDT v2<br>on this computer (Linux, optional)"]
 
     turbo --> tidy["Tidy up with Qwen 3.8 27B<br>only if there is something to fix"]
     large --> tidy
@@ -111,7 +111,7 @@ off undoes both.
 
 ## The voice model on this computer
 
-**Work without internet** (Linux) uses Parakeet Ultra, a speech model that runs on the processor through
+**Work without internet** (Linux) uses Parakeet TDT 0.6B v2, a speech model that runs on the processor through
 [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp).
 
 - **It runs in a process of its own.** The model needs about 800 MB of memory. The process starts when it is needed and stops
@@ -119,7 +119,9 @@ off undoes both.
   30 minutes, because then it does all the work and loading it takes time.
 - **It works while you talk.** When yap knows at the start that there is no internet, each finished phrase is transcribed at the
   next pause. Only the last part is left when you let go.
-- **It is a backup, not a race.** Groq is more accurate and knows more languages (Hindi, for example), so the model only steps in
+- **It only knows English, on purpose.** The versions that know more languages guess which one they hear and can't be told.
+  "Push the update" came out in Russian.
+- **It is a backup, not a race.** Groq is more accurate and knows many languages, so the model only steps in
   when Groq cannot answer.
 
 Older setups with `whisper-cli` and a `model_path` still work as a last resort.

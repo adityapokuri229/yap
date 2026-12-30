@@ -11,7 +11,7 @@ Also here: [Groq key](#your-free-groq-key) · [Offline mode](#offline-mode) · [
 |---|---|---|---|
 | System | A desktop with systemd. Best on GNOME with Wayland; X11 and other desktops work too | Windows 11, or Windows 10 with WebView2 | Apple chip or Intel |
 | Download | `yap-linux.tar.gz` | `yap-windows.exe` | `yap-macos.zip` (Apple chip), `yap-macos-intel.zip` (Intel) |
-| Works without Groq and internet | Yes, with a 510 MB download | No | No |
+| Works without Groq and internet | Yes, with a 500 MB download | No | No |
 | Memory | About 55 MB. The offline model adds about 800 MB while it works | Not measured | Not measured |
 
 Everyone also needs a microphone and a Groq key. Only fully offline Linux works without a key.
@@ -85,13 +85,13 @@ Log out and back in if the installer says so. yap then opens its window by itsel
 
 ### Offline mode
 
-Open yap and switch on **Work without internet**. It downloads a voice model once (510 MB) and keeps it in
+Open yap and switch on **Work without internet**. It downloads a voice model once (500 MB) and keeps it in
 `~/.local/share/yap-voice`. If the download is interrupted, it continues when you open yap again.
 
 - With **Groq** on, the model takes over only when Groq can't be reached, doesn't answer, or its free limit is used up.
 - With **Groq** off, the model does all the work and nothing you say leaves your computer. **Work without internet** switches
   itself on and stays on until you switch Groq on again. Your key is kept.
-- It knows English and 24 other European languages, but no Hindi or Hinglish.
+- It always writes English.
 - **Tidy up** and **Casual speech** need Groq, so text from the offline model is typed as it was heard. **Names** still works.
 - It needs about 800 MB of memory while it works, and none otherwise.
 - It runs on 64-bit Intel, AMD and ARM processors.
@@ -203,7 +203,7 @@ journalctl --user -u yap -f
 | **Voice model downloading** (Linux) | Groq is off and the model isn't complete yet. Open yap to see how far it is. |
 | Text is recorded but nothing is typed (Linux) | Run `systemctl --user enable --now ydotoold`, and check that ydotool is version 1.0 or newer. |
 | Names are spelled wrong | Add them under **Names**. |
-| Slang or Hinglish comes out wrong | Switch on **Casual speech**. The offline model doesn't know Hindi. |
+| Slang or Hinglish comes out wrong | Switch on **Casual speech**. |
 
 ## Uninstall
 

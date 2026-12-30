@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""Speech to text without internet (Linux): Parakeet Ultra through transcribe.cpp.
+"""Speech to text without internet (Linux): Parakeet TDT 0.6B v2 through transcribe.cpp.
 
-Optional and off by default: yap downloads it (about 510 MB, checked against the SHA-256 sums below) when the user
+It only knows English, on purpose: the versions that know more languages guess which one they hear, ignore being told,
+and turned short English sentences into Russian.
+
+Optional and off by default: yap downloads it (about 500 MB, checked against the SHA-256 sums below) when the user
 switches on "Work without internet". The model runs in a child process that only starts when Groq can't be reached (or
 there is no key) and exits after a few idle minutes, so it normally uses no memory and a crash in it can't take yap down.
 
@@ -27,7 +30,8 @@ import whisper_core as core  # noqa: E402
 
 DIR = os.path.expanduser("~/.local/share/yap-voice")
 LIB = os.path.join(DIR, "lib")
-MODEL = os.path.join(DIR, "parakeet-ultra-Q4_K_M.gguf")
+MODEL = os.path.join(DIR, "parakeet-tdt-0.6b-v2-Q4_K_M.gguf")
+OLD_MODEL = os.path.join(DIR, "parakeet-ultra-Q4_K_M.gguf")  # before 0.3.0 was released
 PROGRESS = os.path.join(DIR, "download.json")
 IDLE_EXIT_S = 180
 
@@ -41,9 +45,9 @@ LIBS = {
 WHEEL = ("https://files.pythonhosted.org/packages/a0/92/2350316ca99dde116d9e596161ad06df46899e982db027a5da379b22cb34/"
          "transcribe_cpp-0.6.0-py3-none-any.whl", 0,
          "332a5bd73a62b6d63d6b2f06e4b52d9b3c2322de3674ba34609e75947cfae6b1")
-GGUF = ("https://huggingface.co/handy-computer/parakeet-ultra-gguf/resolve/"
-        "a1539be1b849ea7463b88343e5277b373d0c4ea9/parakeet-ultra-Q4_K_M.gguf", 486280096,
-        "c69b7a5f9071a7afd8a1818ef7ae542c386c4b01ed0cac380c19a99947646bf9")
+GGUF = ("https://huggingface.co/handy-computer/parakeet-tdt-0.6b-v2-gguf/resolve/"
+        "58239cf6d0ecb0af921e7936c1e5e0a8dba91dbb/parakeet-tdt-0.6b-v2-Q4_K_M.gguf", 475491840,
+        "4853f9653f641d376e6f7de65d73c7a34a73677704a606727bf51acc83f999f3")
 
 
 def supported() -> bool:
@@ -336,6 +340,8 @@ def download():
             _fetch(GGUF, MODEL, on_bytes)
         shutil.rmtree(LIB, ignore_errors=True)
         os.replace(new, LIB)
+        if os.path.exists(OLD_MODEL):
+            os.remove(OLD_MODEL)
         os.remove(PROGRESS)
     except Exception as e:  # noqa: BLE001 (shown in Settings)
         _report("error", error=str(e) or type(e).__name__)

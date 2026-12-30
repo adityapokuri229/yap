@@ -18,7 +18,7 @@ If you are here to change the code instead, read [CONTRIBUTING.md](CONTRIBUTING.
   1. **Groq `whisper-large-v3-turbo`** (cloud): fast, many languages, understands Hinglish and mixed speech. The voice is sent
      while the user is still talking.
   2. **Groq `whisper-large-v3`**, when the first one is slow or its free limit is used up. Groq counts each model separately.
-  3. **Parakeet Ultra on this computer** (Linux, 510 MB download), if `local_voice` is on. Only when Groq can't answer or is
+  3. **Parakeet TDT v2 on this computer** (Linux, 500 MB download), if `local_voice` is on. Only when Groq can't answer or is
      switched off. It uses no memory otherwise.
   4. An existing whisper.cpp model (`model_path`), in the same cases, if there is no Parakeet (Linux).
 - **Groq switched off** (`"force_local": true`, Linux): nothing goes to Groq. Then **Work without internet** is on and can't be
@@ -41,10 +41,9 @@ Ask these in order. Defaults are in **bold**; recommend them if the user is unsu
 1. **Operating system?** Linux (which distribution, Wayland or X11?), Windows, or macOS (Apple chip or Intel?).
 2. **Online or offline?**
    - **Groq only (recommended on Windows and macOS, where it is the only choice):** simplest.
-   - **Groq with a backup (recommended on Linux):** adds the model on this computer. Needs a 510 MB download and about 800 MB of
+   - **Groq with a backup (recommended on Linux):** adds the model on this computer. Needs a 500 MB download and about 800 MB of
      free memory while it works. With 8 GB of RAM or less, ask before choosing it.
-   - **Fully offline (Linux):** nothing the user says leaves the computer. English and 24 other European languages, no Hindi or
-     Hinglish, no clean-up.
+   - **Fully offline (Linux):** nothing the user says leaves the computer. English, without clean-up.
 3. If Groq is used: **"Do you already have a Groq API key (starts with `gsk_`)?"**
    - If not, walk them through it, one step at a time, and wait for them to confirm each step:
      1. Open https://console.groq.com and sign in (Google, GitHub or email). No credit card is needed.
@@ -167,8 +166,8 @@ Rules:
 - The words from **Names** are added to the hint by themselves.
 
 Tell the user: rare slang said **alone** in a clip of 1 to 2 seconds can still come out wrong. Inside a full sentence it is much more
-reliable, and clean-up can often fix it from the context. Hindi and Hinglish need Groq: the model on this computer only knows
-European languages.
+reliable, and clean-up can often fix it from the context.
+The model on this computer always writes English.
 
 ## Clean-up ("Tidy up")
 

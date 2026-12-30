@@ -34,7 +34,7 @@
 <br>
 
 <p align="center">
-  <img src="assets/architecture.webp" width="100%" alt="The keys go down and the microphone opens. While you talk, your voice goes to Whisper v3 turbo on Groq. If that is slow or out of free requests, Whisper large v3 is asked. Without internet or with Groq off, Parakeet Ultra on your computer takes over. Qwen 3.8 27B tidies up Groq's text, and it is typed where your cursor is.">
+  <img src="assets/architecture.webp" width="100%" alt="The keys go down and the microphone opens. While you talk, your voice goes to Whisper v3 turbo on Groq. If that is slow or out of free requests, Whisper large v3 is asked. Without internet or with Groq off, Parakeet TDT v2 on your computer takes over. Qwen 3.8 27B tidies up Groq's text, and it is typed where your cursor is.">
 </p>
 
 <p align="center">
@@ -100,10 +100,9 @@ you can read. Every few hours yap asks GitHub for a newer version, and checks it
 **Is it really free?** Yes. Groq's [free plan](https://console.groq.com/docs/rate-limits) allows 100 requests a day for each model. yap uses two for
 your voice, so that's about 200 dictations a day, and Tidy up can fix 100 of them.
 
-**Which languages?** Whisper knows about 100, and you can mix them. The offline model knows English and 24 other European languages, but
-no Hindi.
+**Which languages?** Whisper knows about 100, and you can mix them. The offline model writes English.
 
-**Does it work offline?** On Linux, yes: switch on **Work without internet** (510 MB, once). The text is then typed as it was heard, because Tidy up
+**Does it work offline?** On Linux, yes: switch on **Work without internet** (500 MB, once). The text is then typed as it was heard, because Tidy up
 needs Groq. Windows and macOS need Groq too.
 
 **Can I switch tabs while I talk?** On GNOME, yes: switch on **Return to where you started**, and the text goes back to that field.
@@ -125,7 +124,7 @@ needs Groq. Windows and macOS need Groq too.
 <p align="center">
   <sub>
     Made possible by <a href="https://github.com/openai/whisper">Whisper</a>, <a href="https://groq.com">Groq</a>,
-    <a href="https://huggingface.co/moondream/parakeet-ultra">Parakeet Ultra</a> (CC BY 4.0),
+    <a href="https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2">Parakeet TDT v2</a> (CC BY 4.0),
     <a href="https://github.com/handy-computer/transcribe.cpp">transcribe.cpp</a>,
     <a href="https://github.com/rsms/inter">Inter</a> and <a href="https://github.com/lucide-icons/lucide">Lucide</a>.
     yap is <a href="LICENSE">MIT licensed</a>.

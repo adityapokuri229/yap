@@ -473,7 +473,7 @@ class YapWindow(Gtk.Window):
                 self.change("offline", True)
                 self.go("home")
 
-            skip = button("Work without internet instead (510 MB)", "quiet", on_click=offline)
+            skip = button("Work without internet instead (500 MB)", "quiet", on_click=offline)
             skip.set_halign(Gtk.Align.START)
             page.add(skip)
         return page

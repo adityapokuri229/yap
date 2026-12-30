@@ -8,7 +8,12 @@ if __name__ == "__main__" and "--setup" in sys.argv[1:]:
     # Fast path for the settings window: skip Tk, audio and keyboard libraries.
     import yap_settings
 
-    sys.exit(0 if yap_settings.run_settings(test="--test" in sys.argv) else 1)
+    code = 0 if yap_settings.run_settings(test="--test" in sys.argv) else 1
+    for t in yap_settings.threading.enumerate():  # let a last change be saved, but never hang: a web view thread may
+        if t is not yap_settings.threading.current_thread() and not t.daemon:  # wait forever for the closed page
+            t.join(1)
+    sys.stdout.flush()
+    os._exit(code)
 
 import re
 import subprocess

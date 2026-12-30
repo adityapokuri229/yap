@@ -27,8 +27,7 @@ ABOUT = {  # what each switch does, shown while the pointer rests on its row
     "back": "Switch tabs or windows while you talk: the text still goes to the field you started in.",
     "groq": "Turns your voice into text in its cloud. The fastest and most accurate way. Off: nothing you say leaves this "
             "computer.",
-    "offline": "A voice model on this computer takes over whenever Groq can't. 510 MB. It knows English and 24 other "
-               "European languages, but no Hindi.",
+    "offline": "A voice model on this computer takes over whenever Groq can't. 500 MB.",
     "history": "Kept in a file on this computer that only you can read.",
 }
 
@@ -175,8 +174,10 @@ def run_settings(test=False) -> bool:
         def ready(self):
             super().ready()
             drawn.set()
-            time.sleep(6)  # time for a picture
-            self._window.destroy()
+            # After a moment for a picture, and not from here: the page still waits for this call to return.
+            closing = threading.Timer(6, self._window.destroy)
+            closing.daemon = True
+            closing.start()
 
     api = TestApi() if test else Api()
     width, height = SIZE[0], 520  # fewer rows than on Linux

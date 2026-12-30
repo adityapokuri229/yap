@@ -98,6 +98,8 @@ class App:
         yap_local.ENGINE.idle_exit_s = yap_local.IDLE_EXIT_S * (1 if core.groq_key(CFG) else 10)  # doing all the work
         if not CFG.get("local_voice"):
             threading.Thread(target=yap_local.ENGINE.stop, daemon=True).start()
+        elif not yap_local.installed():  # not downloaded yet, or an update brought a new model
+            yap_local.start_download()
         return False
 
     def _reload(self):
