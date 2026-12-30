@@ -72,6 +72,7 @@ class Dictation:
         self.recording = True
         self.waiting = not mic.frames  # no sound from the mic yet
         self.cancelled = False
+        self.loudest = 0.0
         self.finished = threading.Event()
 
 
@@ -177,7 +178,8 @@ class App:
                 self.pill.show("rec")
         if d is self.current and d.recording and len(d.mic.levels) % 2:
             quietest = min(d.mic.levels[-2:])  # a one-frame click never shows as a spike
-            self.pill.level(min(1.0, quietest / 1500))
+            d.loudest = max(d.loudest, quietest)
+            self.pill.level(min(1.0, quietest / min(1500, max(150, d.loudest * 1.3))))  # soft voices move it too
 
     def on_stop(self):
         d = self.current

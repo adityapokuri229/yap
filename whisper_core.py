@@ -27,7 +27,7 @@ class _LazyNumpy:
 
 np = _LazyNumpy()
 
-__version__ = "0.3.3"
+__version__ = "0.3.4"
 
 CONFIG_PATH = os.path.expanduser("~/.config/yap/config.json")
 HISTORY_PATH = os.path.expanduser("~/.config/yap/history.jsonl")
@@ -77,7 +77,7 @@ MIN_DURATION_S = 0.25
 TAIL_S = 0.3  # keep recording this long after the hotkey is released
 PADDING = b"\0\0" * (SAMPLE_RATE // 2)  # 0.5 s of silence at the end; Whisper drops words at an abrupt end
 SILENCE_RMS = 120  # louder than this counts as sound, whatever it is
-WHISPER_RMS = 12  # from here on only a voice counts (see `voiced`), for a quiet speaker or a low microphone level
+WHISPER_RMS = 3  # from here on only a voice counts (see `voiced_frames`), for a soft voice or a low microphone level
 FRAME_BYTES = 640  # 20 ms at 16 kHz mono s16
 MIN_SPEECH_S = 0.2  # sustained sound needed; a mic-wake click or key tap lasts only a few frames
 HALLUCINATIONS = {"thank you", "thank you very much", "thanks for watching", "you"}
@@ -351,9 +351,10 @@ def check_groq_key(key: str) -> str:
         return "Key rejected (HTTP 401)" if "HTTP 401" in str(e) else str(e)[:120]
 
 
-def first_answer(asks, backup, slow_after):
+def first_answer(asks, backup, slow_after, hedge_after=None):
     """Ask Groq in one way; if that fails or is slow, in the next way too; then the backup. The first answer wins.
 
+    `hedge_after`: the patience with the very first one, if it is shorter.
     Returns (text, engine). A rejected key is always reported, because the user has to fix it.
     """
     jobs = [("Groq", ask) for ask in asks] + ([("this computer", backup)] if backup else [])
@@ -367,13 +368,15 @@ def first_answer(asks, backup, slow_after):
         except Exception as e:  # noqa: BLE001 (whatever it was, never leave the user waiting)
             done.put((name, "", TranscriptionError(f"{type(e).__name__}: {e}")))
 
+    patience = hedge_after or slow_after
     while jobs or running:
         if jobs:
             threading.Thread(target=run, args=jobs.pop(0), daemon=True).start()
             running += 1
         try:
-            name, text, err = done.get(timeout=slow_after if jobs else None)
+            name, text, err = done.get(timeout=patience if jobs else None)
         except queue.Empty:
+            patience = slow_after
             continue  # slow: start the next one too
         running -= 1
         if err is None:
@@ -419,6 +422,7 @@ def groq_transcribe(wav: bytes, key: str, prompt: str, model: str) -> str:
     except LimitError as e:
         _note_limit(key, model, e)
         raise
+    log(f"answer from {model}")
     return data.decode("utf-8").strip()
 
 
@@ -429,7 +433,7 @@ class Upload:
     Short dictations and silence never start one.
     """
 
-    START_BYTES = int(BYTES_PER_SEC * 1.5)
+    START_BYTES = BYTES_PER_SEC
     PART_BYTES = BYTES_PER_SEC // 5
 
     def __init__(self, cfg: dict):
@@ -510,6 +514,7 @@ class Upload:
             GROQ.send_part(conn, PADDING + after)
             GROQ.send_part(conn, b"")
             text = GROQ.answer(conn).decode("utf-8").strip()
+            log(f"answer from {self.model}")
             with self.cond:
                 self.conn, self.text = None, text  # the connection is free for the next request
         except Exception as e:  # noqa: BLE001 (transcribe() then sends the whole recording)
@@ -623,34 +628,53 @@ def speech_threshold(levels) -> float:
     return max(SILENCE_RMS, min(4 * floor, 1200))  # capped, so non-stop loud speech still counts
 
 
-def voiced(pcm: bytes, frames):
-    """Which of these 20 ms frames hold a voice? Vowels repeat 70 to 400 times a second; clicks and hiss don't."""
+def voice_band(pcm: bytes):
+    """Only 100 to 1000 Hz, where voices are strongest: without the rumble and most of the hiss of a laptop's mic."""
     x = np.frombuffer(pcm, dtype=np.int16).astype(np.float32)
-    size, step = 640, FRAME_BYTES // 2  # look at 40 ms around each frame
-    starts = np.clip(np.asarray(frames) * step - (size - step) // 2, 0, max(0, len(x) - size))
-    if len(x) < size or not len(starts):
-        return np.zeros(len(starts), dtype=bool)
-    w = x[starts[:, None] + np.arange(size)]
+    f = np.fft.rfft(x, len(x) + SAMPLE_RATE // 10)
+    hz = np.fft.rfftfreq(len(x) + SAMPLE_RATE // 10, 1 / SAMPLE_RATE)
+    return np.fft.irfft(f * np.clip((hz - 100) / 20, 0, 1) * np.clip((1200 - hz) / 400, 0, 1))[:len(x)].astype(np.float32)
+
+
+def voiced_frames(pcm: bytes) -> int:
+    """How many 20 ms frames hold a voice, however soft? Vowels repeat 70 to 400 times a second, for 80 ms or more.
+    Clicks, typing and hiss don't, and the hum of a fan never gets louder than itself."""
+    step, size = FRAME_BYTES // 2, 640  # look at 40 ms around each frame
+    x = voice_band(pcm)
+    n = len(x) // step
+    if len(x) < size:
+        return 0
+    levels = np.sqrt((x[:n * step].reshape(n, step) ** 2).mean(axis=1))
+    # The quietest moments are the background. Not more than those: a short clip can be all voice.
+    frames = np.flatnonzero(levels > max(WHISPER_RMS, 2 * float(np.percentile(levels, 5))))
+    if not len(frames):
+        return 0
+    w = x[np.clip(frames * step - (size - step) // 2, 0, len(x) - size)[:, None] + np.arange(size)]
     w = w - w.mean(axis=1, keepdims=True)
     r = np.fft.irfft(np.abs(np.fft.rfft(w, 2 * size)) ** 2)[:, :SAMPLE_RATE // 70]
-    r = r / np.maximum(r[:, :1], 1) * (size / (size - np.arange(r.shape[1])))
-    first = SAMPLE_RATE // 400
+    r = r / np.maximum(r[:, :1], 1e-6) * (size / (size - np.arange(r.shape[1])))
+    first, rows = SAMPLE_RATE // 400, np.arange(len(r))
     best = r[:, first:].argmax(axis=1) + first
-    peak = r[np.arange(len(r)), best]
-    dip = np.minimum.accumulate(r, axis=1)[np.arange(len(r)), best]  # a slow thump never dips before its "peak"
-    return (peak > 0.55) & (peak - dip > 0.4)
+    peak = r[rows, best]
+    dip = np.minimum.accumulate(r, axis=1)[rows, best]  # a slow thump never dips before its "peak"
+    found = frames[(peak > 0.6) & (peak - dip > 0.5)]
+    runs = np.split(found, np.flatnonzero(np.diff(found) > 1) + 1)
+    return sum(len(run) for run in runs if len(run) >= 4)
 
 
 def speech_seconds(pcm: bytes) -> float:
     levels = frame_levels(pcm)
     limit = speech_threshold(levels)
-    loud = int((levels > limit).sum())
-    if limit <= SILENCE_RMS and loud * FRAME_BYTES < BYTES_PER_SEC * MIN_SPEECH_S:
-        floor = float(np.percentile(levels, 20)) if len(levels) else 0.0
-        quiet = np.flatnonzero((levels > max(WHISPER_RMS, 2.5 * floor)) & (levels <= limit))
-        runs = np.split(v := quiet[voiced(pcm, quiet)], np.flatnonzero(np.diff(v) > 1) + 1)
-        loud += sum(len(run) for run in runs if len(run) >= 4)  # a vowel lasts 80 ms or more, a key tap doesn't
-    return loud * FRAME_BYTES / BYTES_PER_SEC
+    frames = int((levels > limit).sum())
+    if frames * FRAME_BYTES < BYTES_PER_SEC * MIN_SPEECH_S:
+        frames = max(frames, voiced_frames(pcm))
+    return frames * FRAME_BYTES / BYTES_PER_SEC
+
+
+def loudness(pcm: bytes) -> str:
+    """For the log: background, middle and loudest level. Tells a silent mic from a strict yap."""
+    levels = frame_levels(pcm)
+    return "level " + "/".join(f"{v:.0f}" for v in np.percentile(levels, (5, 50, 95))) if len(levels) else "empty"
 
 
 def strip_leading_click(pcm: bytes) -> bytes:
@@ -797,7 +821,7 @@ def transcribe(pcm: bytes, cfg: dict, backup=None, offline=False, upload=None) -
     recorded, pcm = len(pcm), strip_leading_click(pcm)
     secs = len(pcm) / BYTES_PER_SEC
     if not should_transcribe(pcm):
-        log(f"skipped: {secs:.1f}s, {speech_seconds(pcm):.2f}s of sound (too short or silent)")
+        log(f"skipped: {secs:.1f}s, {speech_seconds(pcm):.2f}s of sound (too short or silent), {loudness(pcm)}")
         return ""
     t0 = time.monotonic()
     key, prompt = groq_key(cfg), full_prompt(cfg)
@@ -809,14 +833,15 @@ def transcribe(pcm: bytes, cfg: dict, backup=None, offline=False, upload=None) -
         asks = [whole(m) for m in models] * (1 if len(models) > 1 else 2)
         if asks and upload and upload.usable(recorded - len(pcm)):
             asks[0] = upload.finish
-        text, engine = first_answer(asks, backup, 2.0 + secs * 0.05)
+        # Groq usually needs 0.2 to 0.7 s. The second model has a free limit of its own, so it may start early.
+        text, engine = first_answer(asks, backup, 2.0 + secs * 0.05, 0.8 + secs * 0.02 if len(models) > 1 else None)
     elif backup:
         text, engine = backup(), "this computer"
     elif key:
         raise OfflineError("offline")
     else:
         raise TranscriptionError("Open yap to finish setting up")
-    log(f"transcribed {secs:.1f}s in {(time.monotonic() - t0) * 1000:.0f} ms by {engine} ({len(text)} chars)")
+    log(f"transcribed {secs:.1f}s in {(time.monotonic() - t0) * 1000:.0f} ms by {engine} ({len(text)} chars), {loudness(pcm)}")
     if engine == "Groq":
         text = clean_whisper(text, pcm, prompt)
         if text and cfg.get("use_llm"):

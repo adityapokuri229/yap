@@ -1,5 +1,6 @@
 """Microphone capture for the Linux app: one short-lived `parecord` per dictation."""
 
+import math
 import subprocess
 import threading
 import time
@@ -15,17 +16,32 @@ TAIL_QUIET_FRAMES = 7  # ...or until this many frames in a row are quiet
 
 
 class Leveler:
-    """Removes the slow voltage drift of a mic that just woke up, which looks like loud sound but isn't."""
+    """Removes the slow voltage drift of a mic that just woke up, which looks like loud sound but isn't, and the
+    rumble below 80 Hz: laptops have a lot of it, and it hides a soft voice."""
 
     def __init__(self):
         self.mean = None
+        w = math.tan(math.pi * 80 / core.SAMPLE_RATE)  # a second-order Butterworth high-pass
+        n = 1 / (1 + math.sqrt(2) * w + w * w)
+        self.gain, self.a1, self.a2 = n, 2 * (w * w - 1) * n, (1 - math.sqrt(2) * w + w * w) * n
+        self.z1 = self.z2 = 0.0
 
     def __call__(self, frame: bytes) -> bytes:
         x = np.frombuffer(frame, dtype=np.int16).astype(np.float32)
         mean, previous = float(x.mean()), self.mean
         self.mean = mean
         x -= np.linspace(mean if previous is None else previous, mean, x.size, dtype=np.float32)
-        return np.clip(x, -32768, 32767).astype(np.int16).tobytes()
+        return np.clip(self._high_pass(x), -32768, 32767).astype(np.int16).tobytes()
+
+    def _high_pass(self, x):
+        gain, a1, a2, z1, z2, out = self.gain, self.a1, self.a2, self.z1, self.z2, []
+        for v in x.tolist():
+            y = gain * v + z1
+            z1 = -2 * gain * v - a1 * y + z2
+            z2 = gain * v - a2 * y
+            out.append(y)
+        self.z1, self.z2 = z1, z2
+        return np.rint(out)
 
 
 class Mic:
@@ -72,7 +88,12 @@ class Mic:
     def _still_talking(self) -> bool:
         with self.lock:
             tail, levels = self.levels[-TAIL_QUIET_FRAMES:], list(self.levels[-500:])
-        return len(tail) < TAIL_QUIET_FRAMES or max(tail) > core.speech_threshold(levels)
+        if len(tail) < TAIL_QUIET_FRAMES:
+            return True
+        limit = core.speech_threshold(levels)
+        if sum(v > limit for v in levels) < 10:  # a soft voice: go by the background instead
+            limit = min(limit, max(6, 3 * sorted(levels)[len(levels) // 20]))
+        return max(tail) > limit
 
     def finish(self) -> bytes:
         """Stop once the last word has ended (at most TAIL_MAX_S from now) and return the audio."""

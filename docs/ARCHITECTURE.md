@@ -38,7 +38,7 @@ while you are still talking.
 |---|---|
 | **The microphone opens when the keys go down**, before yap knows whether you want to dictate. | A microphone needs a moment to wake up. Without this the first word is cut. If it was a shortcut such as `Ctrl+Shift+T`, the sound is thrown away. Bluetooth microphones are the exception: opening one changes how the headset sounds, so yap waits. |
 | **The connection to Groq opens when recording starts** and is used again for the next dictation. | Name lookup and encryption take several round trips. They are done before you finish your first sentence. |
-| **Your voice is sent while you talk** (`Upload` in `whisper_core.py`). It starts after 1.5 seconds, once there is speech, in pieces of 0.2 seconds. | When you let go, almost everything is already there. Shorter dictations are sent in one go, because a head start would not help them. |
+| **Your voice is sent while you talk** (`Upload` in `whisper_core.py`). It starts after 1 second, once there is speech, in pieces of 0.2 seconds. | When you let go, almost everything is already there. Shorter dictations are sent in one go, because a head start would not help them. |
 | **Clean-up only runs when the text needs it.** A pattern check looks for fillers, corrections, numbers, lists and long sentences. | A short plain sentence skips a whole request. |
 | **Recording ends when you have stopped speaking**, at most 0.3 seconds after you let go. | The last word stays whole without a fixed delay. (Windows and macOS always wait the 0.3 seconds.) |
 
@@ -58,13 +58,14 @@ A dictation should always end in text or in a clear reason on the pill.
 
 - **The head start fails.** The whole recording is sent again in the normal way. The recording is always complete on your
   computer, so nothing is lost.
-- **Groq is slow.** If there is no answer after 2 seconds (plus 5% of the length of the recording), the next model is asked as
-  well. The first answer wins, so one stuck request does not hold you up.
+- **Groq is slow.** If there is no answer after 0.8 seconds (plus 2% of the length of the recording), the second model is asked as
+  well, and 2 seconds later the model on this computer. The first answer wins, so one stuck request does not hold you up.
 - **The free limit is used up.** Groq counts each model separately, 10 requests a minute and 100 a day. That is why yap has a
   second Whisper model. It remembers when a used-up model is free again and does not ask it before that.
 - **No internet.** The model on your computer takes over, if you switched it on.
 - **Clean-up fails.** The text is typed as it was heard.
-- **Whisper makes things up.** Whisper can write words that nobody said when it hears silence. yap never sends silence, and it
+- **Whisper makes things up.** Whisper can write words that nobody said when it hears silence. yap never sends silence (it looks for
+  a voice, not for loudness, so soft speech still counts: `voiced_frames`), and it
   drops text that only repeats the style hint.
 
 ## What runs where

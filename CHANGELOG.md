@@ -2,6 +2,13 @@
 
 yap updates itself, so you don't have to do anything to get a new version. The newest version is at the top.
 
+## 0.3.4 (2026-12-31)
+
+- Soft voices, second try: short dictations and laptops with a noisy microphone still got "Didn't catch that". Now yap hears voices
+  about ten times softer than before, the last word isn't cut off, and the waveform moves for soft voices too.
+- Linux: the low rumble of a laptop's microphone is filtered out, so a soft voice comes through clearer.
+- When Groq is slow, yap asks its second model after 0.8 seconds instead of 2.
+
 ## 0.3.3 (2026-12-31)
 
 - You can sit back: yap hears soft voices, and microphones that are turned down low. Before, it often answered "Didn't catch that".

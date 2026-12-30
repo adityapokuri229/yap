@@ -41,6 +41,9 @@ def speech(loud, seconds=3.0):
 
 def test_slow_groq_is_asked_twice():
     assert core.first_answer([after(1.0, "late"), after(0.05, "fast")], None, 0.1) == ("fast", "Groq")
+    t0 = time.monotonic()  # the second model is asked early, the one on this computer only when both are slow
+    assert core.first_answer([after(2, "late"), after(0.1, "fast")], after(0, "local"), 1, 0.1) == ("fast", "Groq")
+    assert time.monotonic() - t0 < 0.6
 
 
 def test_backup_steps_in():
@@ -233,6 +236,10 @@ def test_silence_and_quiet_voices():
     tone = sum(np.sin(2 * np.pi * 140 * k * t) / k for k in range(1, 8)) * (np.sin(2 * np.pi * 3 * t) > 0)  # syllables
     for level, heard in ((40, True), (2, False)):  # a soft voice or a low mic level, then nothing but hiss
         assert core.should_transcribe((level * tone + rng.normal(0, 4, t.size)).astype(np.int16).tobytes()) is heard, level
+    rumble = 40 * np.sin(2 * np.pi * 40 * t) * (1 + np.sin(5 * t))
+    talk = 25 * sum(np.sin(2 * np.pi * 140 * k * t) / k for k in range(1, 8)) * (0.55 + 0.45 * np.sin(2 * np.pi * 4 * t))
+    for sound, heard in ((talk + rumble, True), (rumble, False)):  # all voice, no pause around it; then only a rumble
+        assert core.should_transcribe((sound + rng.normal(0, 4, t.size)).astype(np.int16).tobytes()) is heard, heard
     taps = rng.normal(0, 4, t.size)
     for at in range(2000, 22000, 4000):
         taps[at:at + 600] += 100 * np.exp(-np.arange(600) / 90) * np.sin(np.arange(600) * 0.4)
@@ -280,6 +287,11 @@ def test_mic_drift():
     for i in range(40):
         out.append(core.rms(level((voice + drift)[i * FRAME:(i + 1) * FRAME].astype(np.int16).tobytes())))
     assert all(1200 < x < 1700 for x in out[2:]), out
+    level, t, out = Leveler(), np.arange(FRAME * 40) / core.SAMPLE_RATE, []
+    rumble = 1000 * np.sin(2 * np.pi * 25 * t)
+    for i in range(40):
+        out.append(core.rms(level(rumble[i * FRAME:(i + 1) * FRAME].astype(np.int16).tobytes())))
+    assert max(out[5:]) < 90, "rumble is taken out"
 
 
 class FakeEngine:
