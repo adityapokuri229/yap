@@ -2,6 +2,10 @@
 
 yap updates itself, so you don't have to do anything to get a new version. The newest version is at the top.
 
+## 0.3.1 (2026-12-31)
+
+- Linux: going from page to page in yap's window is smooth. History no longer freezes while it opens.
+
 ## 0.3.0 (2026-12-31)
 
 **New**

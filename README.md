@@ -11,7 +11,8 @@
 
 <p align="center">
   Talk instead of typing, in any app. Bring a <a href="https://console.groq.com/keys">free Groq key</a>, no credit card needed.<br>
-  yap keeps itself up to date on every system.
+  yap keeps itself up to date on every system.<br>
+  <a href="https://adityapokuri229.github.io/yap/"><b>See the web page</b></a>
 </p>
 
 <br>

@@ -28,6 +28,8 @@ from yap_settings import ABOUT, KEYS_URL, SIZE, UI, Settings  # noqa: E402
 NEED_GROQ = ("tidy", "casual")  # both work with models that only Groq runs
 KEY_NAMES = {"ctrl": "Ctrl", "shift": "Shift", "alt": "Alt", "super": "Super", "rctrl": "Right Ctrl"}
 PAGE_SIZE = 40  # history entries drawn at once
+FIRST_ENTRIES = 8  # drawn before the page appears: laying out all of them would freeze the fade
+FADE_MS = 150  # from page to page
 
 
 def in_background(work, then=None):
@@ -255,7 +257,7 @@ class YapWindow(Gtk.Window):
         bar.pack_end(self.history_button)
         self.set_titlebar(bar)
 
-        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.SLIDE_LEFT_RIGHT, transition_duration=160)
+        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=FADE_MS)
         self.tip = Tip(self.stack)
         self.tip.show()
         self.pages = {"welcome": self._welcome(), "home": self._home(), "history": self._history(),
@@ -586,6 +588,7 @@ class YapWindow(Gtk.Window):
         self.search_field = with_hint(self.search, "Search", "icon")
         self.search.connect("search-changed", lambda _w: self._draw_history())
         self.entries, self.shown = [], PAGE_SIZE
+        self.drawn = None  # the history that is on the page
         self.list = box()
         keep, _ = self._switch_row("history", "Save history", ABOUT["history"])
         self.clear_all = button("Clear all", "quiet", on_click=self._clear_history)
@@ -593,10 +596,23 @@ class YapWindow(Gtk.Window):
         return box(self.search_field, self.list, self._card(keep), self.clear_all, spacing=16, classes=("page",))
 
     def _fill_history(self):
-        self.shown = PAGE_SIZE
         self.search.set_text("")
         self.entries = self.settings.history()
+        now = (time.strftime("%x"), list(self.entries))  # with the date, because entries say "Yesterday"
+        if now == self.drawn:
+            return
+        self.drawn = now
+        self.shown = FIRST_ENTRIES
         self._draw_history()
+
+        def rest():
+            if self.shown == FIRST_ENTRIES:
+                self.shown = PAGE_SIZE
+                self._draw_history()
+            return False
+
+        if len(self.entries) > FIRST_ENTRIES:
+            GLib.timeout_add(FADE_MS + 100, rest)
 
     def _draw_history(self):
         clear(self.list)
