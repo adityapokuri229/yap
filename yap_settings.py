@@ -63,9 +63,11 @@ class Api:
             "hotkey": c.get("hotkey") if c.get("hotkey") in core.HOTKEYS else "ctrl+shift",
             "dictionary": c.get("dictionary") or [],
             "offline_option": self.offline_option,
-            "voice": self.voice(),
+            "voice": "on" if c.get("local_voice") else "off",
+            "voice_state": self.voice_state(),
+            "back": "on" if c.get("return_to_field") else "off",
+            "back_state": self.back_state(),
             "linux": self.linux,
-            "needs_login": self.linux and _needs_login(),
             "first_run": core.needs_setup(c),
             "version": core.__version__,
         }
@@ -97,6 +99,10 @@ class Api:
                                  for w in d["dictionary"][:500]]
         with self.lock:
             self.cfg = {**core.load_config(), **new}
+            if self.linux and "voice" in d:
+                self._switch_voice(d["voice"] == "on")
+            if self.linux and "back" in d:
+                self._switch_back(d["back"] == "on")
             core.save_config(self.cfg)
         return True
 
@@ -109,25 +115,44 @@ class Api:
         core.delete_history(t)
         return True
 
-    def voice(self):
-        """Download state of the on-device voice model, or None where it isn't available."""
+    # Optional extras (Linux). Each returns None where it isn't available, which hides its switch.
+
+    def voice_state(self):
+        """Download state of the on-device voice model."""
         if not self.linux:
             return None
         import yap_local
 
         return yap_local.progress() if yap_local.supported() else None
 
-    def voice_download(self):
+    def _switch_voice(self, on):
         import yap_local
 
-        yap_local.start_download()
-        return True
+        self.cfg["local_voice"] = on
+        yap_local.start_download() if on else yap_local.stop_download()
 
     def voice_remove(self):
         import yap_local
 
         yap_local.remove()
-        return True
+        return self.voice_state()
+
+    def back_state(self):
+        """"off", "waiting" (GNOME loads the extension at the next login) or "ready"."""
+        try:
+            import yap_shell
+
+            if not self.linux or not yap_shell.on_gnome():
+                return None
+            return "off" if not self.cfg.get("return_to_field") else "ready" if yap_shell.running() else "waiting"
+        except Exception:  # noqa: BLE001 (no session bus or no GNOME schemas)
+            return None
+
+    def _switch_back(self, on):
+        import yap_shell
+
+        self.cfg["return_to_field"] = on
+        yap_shell.turn_on(self.cfg) if on else yap_shell.turn_off(self.cfg)
 
     def open_url(self, url):
         if url.startswith("https://"):
@@ -139,22 +164,6 @@ class Api:
 
     def close(self):
         self._close()
-
-
-def _needs_login() -> bool:
-    """The GNOME extension is installed but GNOME hasn't loaded it yet."""
-    try:
-        from gi.repository import Gio, GLib
-
-        import yap_shell
-
-        if not yap_shell.on_gnome() or not os.path.isdir(yap_shell.DEST):
-            return False
-        bus = Gio.bus_get_sync(Gio.BusType.SESSION)
-        return not bus.call_sync("org.freedesktop.DBus", "/", "org.freedesktop.DBus", "NameHasOwner",
-                                 GLib.Variant("(s)", (yap_shell.NAME,)), None, 0, 1000, None).unpack()[0]
-    except Exception:  # noqa: BLE001 (only a hint)
-        return False
 
 
 def _icon():

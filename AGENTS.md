@@ -6,15 +6,17 @@ and use the answers to pick the steps below. Never guess an answer the user can 
 
 ## How the app works (read first)
 
-- Hold `Ctrl + Shift` (for 150 ms, with no other key) → records the mic → release → transcribes → **puts the text into the
-  field where the user started talking**. `Esc` while holding cancels. The clipboard is untouched unless
+- Hold `Ctrl + Shift` (for 150 ms, with no other key) → records the mic → release → transcribes → **types the text into
+  the focused field**. `Esc` while holding cancels. The clipboard is untouched unless
   `copy_to_clipboard` is on.
-- Linux, how the text gets there: (1) the field still has the cursor → handed over like an input method by the GNOME
+- Two Linux extras are **off by default**; the user switches them on in Settings: `local_voice` (on-device model) and
+  `return_to_field` (text goes back to the field where the user started). Never switch them on without asking.
+- With `return_to_field`: (1) the field still has the cursor → handed over like an input method by the GNOME
   extension, or typed with `ydotool`; (2) the user moved on → filled in the background through AT-SPI (works in Firefox and
   GTK apps); (3) the app refuses (Chrome) → the pill shows "Click to insert". Windows/macOS type into the focused field.
 - Engine order (Linux `yap`):
   1. **Groq `whisper-large-v3-turbo`** (cloud, primary; fast, multilingual, handles Hinglish/mixed speech).
-  2. **On-device Parakeet Ultra** (`yap_local.py`, optional 510 MB download in Settings). When installed it transcribes
+  2. **On-device Parakeet Ultra** (`yap_local.py`, 510 MB download), if `local_voice` is on. It transcribes
      during the recording (live words in the pill) and **races Groq**: the first answer wins. With a Hinglish or custom
      style it waits up to 3 s for Groq, because the on-device model doesn't know Hindi.
   3. Without it, an existing whisper.cpp model (`model_path`) is used **only when Groq can't be reached**.
@@ -44,7 +46,8 @@ Ask these, in order. Defaults are in **bold**; recommend them if the user is uns
      3. Copy the key right away; Groq shows it only once.
    - Ask them to paste it, then write it to `"groq_api_key"` in the config yourself.
      Never invent, reuse or print the key back in full, and never commit it to git.
-4. If the on-device model is used: the user clicks **Download** under Settings → Voice on this computer, or run
+4. If the on-device model is used: the user switches on Settings → **Voice on this computer**, or set
+   `"local_voice": true` and run
    `python3 ~/.local/share/yap/yap_local.py --download` (progress: `~/.local/share/yap-voice/download.json`).
 5. **How do you usually talk: plain English, slang, or mixing languages (e.g. Hinglish)? Which languages?**
    If not plain English, set `whisper_prompt` to a short example of their style (step 4).
@@ -78,8 +81,9 @@ If it says so, tell the user to **log out and back in** (new `input` group). Man
 
 For later code changes or `git pull`, `./update.sh` re-links the scripts and restarts the service.
 
-On GNOME the user must **log out and back in once** for the Shell extension to load. Until then (and on other desktops)
-yap types into the focused field.
+Optional, GNOME only: ask **"Should text go back to where you started talking, even if you switch tabs?"** If yes, the user
+switches on Settings → **Return text to where you started** (it installs the Shell extension and turns on GNOME's
+accessibility setting; both are undone when switched off). It works fully after the next login.
 
 ### Windows / macOS
 
@@ -99,9 +103,9 @@ yourself (create `~/.config/yap/config.json` with the keys below; missing keys g
 
 | Choice | Settings |
 |---|---|
-| Hybrid | `"groq_api_key": "gsk_…"`, `"force_local": false`, plus the download |
+| Hybrid | `"groq_api_key": "gsk_…"`, `"force_local": false`, `"local_voice": true`, plus the download |
 | Online only | `"groq_api_key": "gsk_…"`, `"force_local": false` |
-| Fully offline | `"groq_api_key": ""`, `"force_local": true`, plus the download |
+| Fully offline | `"groq_api_key": ""`, `"force_local": true`, `"local_voice": true`, plus the download |
 
 All keys:
 
@@ -113,6 +117,8 @@ All keys:
 | `threads` | `8` | CPU threads for that model. |
 | `hotkey` | `"ctrl+shift"` | Also `"ctrl+alt"`, `"ctrl+super"`, `"right ctrl"` (Linux only). |
 | `dictionary` | `[]` | `[{"word": "Groq", "sounds": "grok, grock"}]`: spelling of names and what is often heard instead. |
+| `local_voice` | `false` | Use the on-device model (Linux only). Needs the download. |
+| `return_to_field` | `false` | Text goes back to where the user started (GNOME only). Switch it in the window, which also installs the extension. |
 | `keep_history` | `true` | Save dictations to `~/.config/yap/history.jsonl` (the History tab). |
 | `whisper_prompt` | `""` | Short example of how the user talks: slang, spelling, language mix (step 4). |
 | `use_llm` | `true` | LLM clean-up on/off (needs Groq). On by default = light clean-up (fillers/repeats only). |
@@ -209,7 +215,7 @@ setting to turn them off. Git checkouts are skipped: update those with `git pull
 2. Ask the user to click into a text field, hold `Ctrl + Shift`, say a sentence, release.
 3. Expected log: `recording` → `transcribed … by Groq` → (`clean-up took …` when it ran) → `inserted (N chars)`
    (`typed` without the GNOME extension) → `done N ms after release`.
-4. GNOME, after the next login: the log says `GNOME extension connected`. Ask them to start in one browser tab, switch tabs
+4. With `return_to_field` on, after the next login: the log says `GNOME extension connected`. Ask them to start in one browser tab, switch tabs
    while talking, and check the first tab. Expect `filled in the background` (Firefox) or a "Click to insert" pill (Chrome).
 5. Hybrid: ask them to turn Wi-Fi off and repeat; expect `transcribed … by this computer`.
 
@@ -221,9 +227,9 @@ setting to turn them off. Git checkouts are skipped: update those with `git pull
 | `skipped: … too short or silent` | Hold longer / speak louder; mic input level in system settings. |
 | `ydotool failed` | `systemctl --user enable --now ydotoold`; check `YDOTOOL_SOCKET` in the service. |
 | "Groq didn't accept your key" | Wrong Groq key. "Free limit reached" = HTTP 429, wait a minute. |
-| "You're offline" | No internet and no voice model: download it in Settings. |
+| "You're offline" | No internet and no voice model: switch on "Voice on this computer" in Settings. |
 | "Your microphone is silent or muted" | The mic sends pure silence: check the input device in system settings. |
-| Text only goes to the focused field | Extension not loaded: log out and back in; `gnome-extensions info yap@adityapokuri229.github.io`. |
+| Text only goes to the focused field | "Return text to where you started" is off, or the extension isn't loaded yet: log out and back in; `gnome-extensions info yap@adityapokuri229.github.io`. |
 | Slang/Hindi words garbled | Set `whisper_prompt` to an example of their style; say slang inside a sentence; offline doesn't support Hindi. |
 | Hint sentence gets typed on a quick tap | Update the app (`./update.sh`); newer versions drop transcripts that copy the hint. |
 

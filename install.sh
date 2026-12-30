@@ -138,9 +138,6 @@ if [[ "${NEED_RELOGIN:-0}" == 1 ]]; then
 else
     systemctl --user restart ydotoold.service yap.service
     say "Done. yap is running: hold Ctrl+Shift, talk, let go."
-    if [[ "${XDG_CURRENT_DESKTOP:-}" == *GNOME* ]]; then
-        echo "    Log out and back in once, so GNOME loads yap's extension (text then returns to where you started)."
-    fi
 fi
-echo "    Open yap from the app menu for history, dictionary, settings and the offline voice model."
+echo "    Open yap from the app menu for history, dictionary and settings. Offline voice and other extras are there too, off by default."
 echo "    Logs:  journalctl --user -u yap -f"

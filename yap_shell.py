@@ -1,4 +1,4 @@
-"""Talks to yap's GNOME Shell extension (extension/), and installs it."""
+"""Talks to yap's optional GNOME Shell extension (extension/), and switches it on or off."""
 
 import filecmp
 import json
@@ -90,24 +90,56 @@ class Shell:
         self._send("Hide")
 
 
-def install() -> bool:
-    """Copy the extension into place and turn it on. True if it starts with the next login."""
-    if not on_gnome():
-        return False
+def _update_list(key, change):
+    settings = Gio.Settings.new("org.gnome.shell")
+    old = settings.get_strv(key)
+    new = change([u for u in old if u != UUID])
+    if new != old:
+        settings.set_strv(key, new)
+
+
+def _accessibility(on=None) -> bool:
+    """Read or set GNOME's accessibility switch. Apps only expose their text fields while it is on."""
+    settings = Gio.Settings.new("org.gnome.desktop.interface")
+    if on is not None:
+        settings.set_boolean("toolkit-accessibility", on)
+    return settings.get_boolean("toolkit-accessibility")
+
+
+def copy_files() -> bool:
+    """Install or update the extension's files. True if something changed (GNOME reads them at the next login)."""
     names = os.listdir(SRC)
-    changed = any(not os.path.exists(os.path.join(DEST, n))
-                  or not filecmp.cmp(os.path.join(SRC, n), os.path.join(DEST, n), shallow=False) for n in names)
+    changed = [n for n in names if not os.path.exists(os.path.join(DEST, n))
+               or not filecmp.cmp(os.path.join(SRC, n), os.path.join(DEST, n), shallow=False)]
     if changed:
         os.makedirs(DEST, exist_ok=True)
-        for n in names:
+        for n in changed:
             shutil.copyfile(os.path.join(SRC, n), os.path.join(DEST, n))
-        marker = os.path.join(DEST, ".enabled")
-        if not os.path.exists(marker):  # only the first time: if the user turns it off later, it stays off
-            settings = Gio.Settings.new("org.gnome.shell")
-            on = settings.get_strv("enabled-extensions")
-            if UUID not in on:
-                settings.set_strv("enabled-extensions", [*on, UUID])
-                Gio.Settings.sync()
-            open(marker, "w").close()
-        core.log("GNOME extension installed; it starts after the next login")
-    return changed
+    return bool(changed)
+
+
+def turn_on(cfg: dict):
+    """The user switched on "Return text to where you started". Remembers in cfg what turn_off must undo."""
+    copy_files()
+    _update_list("disabled-extensions", lambda rest: rest)
+    _update_list("enabled-extensions", lambda rest: [*rest, UUID])
+    if not _accessibility():
+        _accessibility(True)
+        cfg["accessibility_by_yap"] = True
+    Gio.Settings.sync()
+
+
+def turn_off(cfg: dict):
+    """Leave GNOME as it was before turn_on."""
+    _update_list("enabled-extensions", lambda rest: rest)
+    shutil.rmtree(DEST, ignore_errors=True)
+    if cfg.pop("accessibility_by_yap", False):
+        _accessibility(False)
+    Gio.Settings.sync()
+
+
+def running() -> bool:
+    """GNOME has loaded the extension."""
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+    return bus.call_sync("org.freedesktop.DBus", "/", "org.freedesktop.DBus", "NameHasOwner",
+                         GLib.Variant("(s)", (NAME,)), None, 0, 1000, None).unpack()[0]

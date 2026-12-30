@@ -54,6 +54,9 @@ BASE_CONFIG = {
     "hotkey": "ctrl+shift",
     "dictionary": [],  # [{"word": "Groq", "sounds": "grok, grock"}]
     "keep_history": True,
+    # Optional extras (Linux), off until the user switches them on:
+    "local_voice": False,  # the on-device model, see yap_local.py
+    "return_to_field": False,  # text goes back to where the user started, see yap_insert.py and extension/
 }
 
 # Keys that must be held together (Linux; Windows and macOS always use Ctrl+Shift).
@@ -108,8 +111,8 @@ def save_config(cfg: dict):
 
 
 def needs_setup(cfg: dict) -> bool:
-    """True until the user has picked an engine (a Groq key, or fully offline)."""
-    return not cfg.get("groq_api_key") and not cfg.get("force_local")
+    """True until the user has picked an engine (a Groq key, or this computer)."""
+    return not (cfg.get("groq_api_key") or cfg.get("force_local") or cfg.get("local_voice"))
 
 
 _config_mtime = 0.0

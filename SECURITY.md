@@ -17,9 +17,9 @@ yap reads keyboard events (to detect `Ctrl+Shift`) and types text as keystrokes.
 the `input` group, which lets any program you run read input devices; that's the same trade-off every Wayland
 dictation tool makes.
 
-The GNOME extension can see the focused window's title, switch windows and insert text. It only answers the program that
-owns yap's name on your session bus. yap turns on GNOME's accessibility switch, which lets programs you run read and fill
-text fields through the accessibility API.
+"Return text to where you started" (off by default) adds a GNOME extension. It can see the focused window's title, switch
+windows and insert text, and it only answers the program that owns yap's name on your session bus. It also turns on GNOME's
+accessibility setting, which lets programs you run read and fill text fields. Switching it off undoes both.
 
 ## Reporting a vulnerability
 

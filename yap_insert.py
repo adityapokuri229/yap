@@ -1,6 +1,7 @@
 """Puts the dictated text into the field where the user started talking.
 
-Three ways, best first:
+With "Return text to where you started" switched off (the default) it simply types into the focused field.
+Switched on, there are three ways, best first:
   1. The field still has the cursor: hand the text to it as an input method would (GNOME extension), or type it
      with ydotool where that isn't possible.
   2. The user has moved on: fill the field in the background through the accessibility API, without
@@ -23,7 +24,7 @@ try:
     from gi.repository import Atspi
 except (ValueError, ImportError):
     Atspi = None
-from gi.repository import Gio, GLib
+from gi.repository import GLib
 
 BROWSERS = re.compile(r"firefox|chrom|brave|edge|vivaldi|opera|zen|librewolf|epiphany|browser", re.I)
 SEARCH_LIMIT_S = 0.15
@@ -71,22 +72,20 @@ class Fields:
     def __init__(self):
         self.last = None
         self.filled = None  # (field, cursor before, cursor after) of the last background fill
-        if Atspi is None:
-            return
-        self._turn_on()
-        Atspi.init()
-        Atspi.set_timeout(400, 1500)  # a hanging app must not hang yap
-        self.listener = Atspi.EventListener.new(self._on_focus)
-        self.listener.register("object:state-changed:focused")
+        self.listener = None
 
-    @staticmethod
-    def _turn_on():
-        """Apps only expose their text fields while this standard GNOME switch is on."""
-        source = Gio.SettingsSchemaSource.get_default()
-        if source and source.lookup("org.gnome.desktop.interface", True):
-            settings = Gio.Settings.new("org.gnome.desktop.interface")
-            if not settings.get_boolean("toolkit-accessibility"):
-                settings.set_boolean("toolkit-accessibility", True)
+    def follow(self, on: bool):
+        """Start or stop watching (GTK thread). While off, text goes to whatever is focused."""
+        if Atspi is None or on == bool(self.listener):
+            return
+        if on:
+            Atspi.init()
+            Atspi.set_timeout(400, 1500)  # a hanging app must not hang yap
+            self.listener = Atspi.EventListener.new(self._on_focus)
+            self.listener.register("object:state-changed:focused")
+        else:
+            self.listener.deregister("object:state-changed:focused")
+            self.listener = self.last = self.filled = None
 
     def _on_focus(self, event):
         if event.detail1:
@@ -119,12 +118,16 @@ class Fields:
 
     def current(self, pid=0):
         """The focused field (of the app with this pid, if known)."""
-        if Atspi is None:
+        if not self.listener:
             return None
         try:
             if self.last and self.has_focus(self.last) and pid in (0, self.last.get_process_id()):
                 return self.last
-            return self._search(pid) if pid else None
+            if pid:
+                found = self._search(pid)
+                self.last = found or self.last
+                return found
+            return None
         except GLib.Error:
             return None
 
@@ -133,13 +136,17 @@ class Fields:
         """No focus event seen yet (yap just started): look for the field, but not for long."""
         end = time.monotonic() + SEARCH_LIMIT_S
         desktop = Atspi.get_desktop(0)
-        queue = [a for a in (desktop.get_child_at_index(i) for i in range(desktop.get_child_count()))
-                 if a and a.get_process_id() == pid]
+        apps = [a for a in (desktop.get_child_at_index(i) for i in range(desktop.get_child_count()))
+                if a and a.get_process_id() == pid]
+        queue = list(apps)
         while queue and time.monotonic() < end:
-            node = queue.pop(0)
+            node = queue.pop()  # deepest first: a browser's page comes after its many toolbars
             try:
-                if node.get_state_set().contains(Atspi.StateType.FOCUSED) and "Text" in node.get_interfaces():
+                states = node.get_state_set()
+                if states.contains(Atspi.StateType.FOCUSED) and "Text" in node.get_interfaces():
                     return node
+                if node not in apps and not states.contains(Atspi.StateType.SHOWING):
+                    continue
                 queue += [c for c in (node.get_child_at_index(i) for i in range(min(node.get_child_count(), 60))) if c]
             except GLib.Error:
                 continue

@@ -74,6 +74,18 @@ class App:
         self.pill = Pill(self.shell, CFG, self.pill_clicked)
         self.inserter = yap_insert.Inserter(self.shell, self.mods_down, self._caps_lock_on)
         self._check_mic()
+        self.apply_settings()
+
+    def apply_settings(self):
+        """Follow the optional extras (GTK thread)."""
+        self.inserter.fields.follow(bool(CFG.get("return_to_field")))
+        if not CFG.get("local_voice"):
+            threading.Thread(target=yap_local.ENGINE.stop, daemon=True).start()
+        return False
+
+    def _reload(self):
+        if core.reload_config(CFG):
+            GLib.idle_add(self.apply_settings)
 
     @property
     def busy(self) -> bool:
@@ -98,7 +110,7 @@ class App:
             threading.Thread(target=mic.close, daemon=True).start()
 
     def on_start(self):
-        core.reload_config(CFG)
+        self._reload()
         mic, self.early_mic = self.early_mic or yap_audio.Mic(), None
         d = self.current = Dictation(mic, self.current)
         self.held = None
@@ -106,7 +118,7 @@ class App:
         core.log("recording")
         if not CFG.get("force_local"):
             core.warm_connections(CFG)
-        if yap_local.installed():
+        if CFG.get("local_voice") and yap_local.installed():
             yap_local.ENGINE.warm()
             d.live = yap_local.Live(core.dictionary_words(CFG),
                                     lambda text: d is self.current and d.recording and self.pill.words(text))
@@ -303,7 +315,7 @@ class App:
             # look every 2 s and drop any device that disappears.
             if time.monotonic() - last_scan > 2:
                 self._open_keyboards(fd_map)
-                core.reload_config(CFG)
+                self._reload()
                 if CFG.get("hotkey") != name and not hotkey.down:
                     name, hotkey = CFG.get("hotkey"), self._make_hotkey()
                 last_scan = time.monotonic()
@@ -360,7 +372,8 @@ def main():
     if not core.single_instance():
         open_window()  # yap already runs: launching it again shows the window
         return
-    yap_shell.install()
+    if CFG.get("return_to_field"):
+        yap_shell.copy_files()  # after an update
     app = App()
     threading.Thread(target=app.watch_keys_forever, daemon=True).start()
     import updater

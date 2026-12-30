@@ -164,6 +164,17 @@ def test_live_cancel():
     assert not live.thread.is_alive()
 
 
+def test_extras_are_off_by_default():
+    assert core.BASE_CONFIG["local_voice"] is False and core.BASE_CONFIG["return_to_field"] is False
+    assert core.needs_setup({}) and not core.needs_setup({"local_voice": True})
+    try:
+        import yap_insert
+    except (ImportError, ValueError):  # no GTK here (Windows, macOS, CI)
+        return
+    fields = yap_insert.Fields()
+    assert fields.listener is None and fields.current(1) is None  # nothing is watched until it's switched on
+
+
 if __name__ == "__main__":
     failed = 0
     for name, test in [(n, t) for n, t in globals().items() if n.startswith("test_")]:

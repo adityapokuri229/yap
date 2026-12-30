@@ -11,8 +11,8 @@ Keep it private. If it leaks, delete it on the API Keys page and make a new one.
 
 ## Linux (native app, recommended)
 
-Uses `evdev` (hotkey), `parecord` (mic), a GNOME Shell extension and AT-SPI (pill, text insertion), `ydotool` (typing
-where those aren't available) and the system WebKitGTK (window). Best on GNOME Wayland; works on X11 and other desktops. `install.sh` does all of this; manual steps:
+Uses `evdev` (hotkey), `parecord` (mic), `ydotool` (typing), optionally a GNOME Shell extension and AT-SPI (returning
+text to where you started) and the system WebKitGTK (window). Best on GNOME Wayland; works on X11 and other desktops. `install.sh` does all of this; manual steps:
 
 1. Packages:
    ```bash
@@ -42,17 +42,21 @@ where those aren't available) and the system WebKitGTK (window). Best on GNOME W
    The window: search **yap** in the app menu (or run `yap --setup`). Updates install themselves; in a git
    checkout use `git pull && ./update.sh`.
 
-### The GNOME extension
+### Optional: return text to where you started (GNOME)
 
-yap copies its extension to `~/.local/share/gnome-shell/extensions/yap@adityapokuri229.github.io` and turns it on the
-first time it runs. GNOME loads it at the next login. It tells yap which window you started in, hands text to it, and
-draws the pill; it only answers yap. yap also turns on GNOME's accessibility switch (`toolkit-accessibility`), because
-apps only let their text fields be filled in the background while it's on. Without the extension yap still works: it
-types into the focused field.
+Off by default. Open yap → **Settings** → **Return text to where you started** → **On**, then log out and back in once.
+Switching it on:
 
-### Offline voice
+- copies yap's extension to `~/.local/share/gnome-shell/extensions/yap@adityapokuri229.github.io`. It tells yap which
+  window you started in, hands text to it and draws the pill; it only answers yap.
+- turns on GNOME's accessibility setting (`toolkit-accessibility`), because apps only let their text fields be filled in
+  the background while it's on.
 
-Open yap → **Settings** → **Voice on this computer** → **Download** (510 MB, checked against fixed SHA-256 sums, stored in
+Switching it off removes the extension and puts the setting back.
+
+### Optional: offline voice
+
+Open yap → **Settings** → **Voice on this computer** → **On** (off by default; downloads 510 MB, checked against fixed SHA-256 sums, stored in
 `~/.local/share/yap-voice`). It uses about 800 MB of memory while you dictate and none a few minutes later.
 Pick **Only on this computer** to never use Groq.
 
@@ -100,6 +104,7 @@ Allow the app (or your Terminal) in **System Settings → Privacy & Security** u
 systemctl --user disable --now yap ydotoold
 rm -f ~/.config/systemd/user/{yap,ydotoold}.service ~/.local/bin/yap ~/.local/share/applications/yap.desktop
 rm -rf ~/.local/share/yap ~/.local/share/yap-voice ~/.config/yap
+# If "Return text to where you started" was on (or switch it off in Settings first):
 gnome-extensions uninstall yap@adityapokuri229.github.io
 gsettings reset org.gnome.desktop.interface toolkit-accessibility   # unless you use a screen reader
 ```

@@ -103,10 +103,8 @@ nav button:hover { color: var(--muted-ink); } nav button.on { color: var(--ink);
 .item:hover .acts, .item:focus-within .acts { opacity: 1; }
 .foot { display: flex; justify-content: space-between; margin-top: 24px; color: var(--muted); font-size: 12.5px; }
 .word b { font-weight: 550; } .word .from { color: var(--muted); margin-left: 8px; }
-.note { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-top: 14px;
-  color: var(--muted-ink); font-size: 13px; }
-.voice { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.voice .hint { margin-top: 0; }
+.extra { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.extra .link { flex-shrink: 0; }
 .bar { height: 3px; border-radius: 2px; background: var(--line-strong); margin-top: 12px; overflow: hidden; }
 .bar i { display: block; height: 100%; width: 0; background: var(--ink); transition: width .3s ease; }
 </style>
@@ -121,8 +119,6 @@ nav button:hover { color: var(--muted-ink); } nav button.on { color: var(--ink);
       <button data-tab="settings">Settings</button>
     </nav>
   </header>
-
-  <div id="login-note" class="note hidden">Log out and back in once. Then yap can put text back where you started, even if you've switched tabs.</div>
 
   <div data-page="history" class="hidden">
     <input id="search" placeholder="Search what you've said" spellcheck="false">
@@ -148,21 +144,6 @@ nav button:hover { color: var(--muted-ink); } nav button.on { color: var(--ink);
         <button class="btn" id="test">Test</button>
       </div>
       <div class="status" id="key-status">Free, no card needed. Sign in, create a key, paste it here.</div>
-    </section>
-
-    <section id="voice-sec" class="hidden">
-      <div class="label"><span class="meta">Voice on this computer</span></div>
-      <div class="voice"><div class="hint" id="voice-hint"></div><button class="btn" id="voice-btn" style="padding:8px 14px"></button></div>
-      <div class="bar hidden" id="voice-bar"><i></i></div>
-    </section>
-
-    <section id="engine-sec" class="hidden">
-      <div class="label"><span class="meta">Where your voice is transcribed</span></div>
-      <div class="opts row two" data-group="mode">
-        <button class="chip" data-v="online">Automatic</button>
-        <button class="chip" data-v="offline">Only on this computer</button>
-      </div>
-      <div class="hint" id="mode-hint"></div>
     </section>
 
     <section>
@@ -192,6 +173,34 @@ nav button:hover { color: var(--muted-ink); } nav button.on { color: var(--ink);
       <input id="context" placeholder="e.g. college applications, Python, cricket" spellcheck="false">
     </section>
 
+    <section id="voice-sec" class="hidden">
+      <div class="label"><span class="meta">Voice on this computer</span><span class="meta" style="opacity:.6">Optional</span></div>
+      <div class="opts row two" data-group="voice">
+        <button class="chip" data-v="off">Off</button>
+        <button class="chip" data-v="on">On</button>
+      </div>
+      <div class="extra"><div class="hint" id="voice-hint"></div><button class="link" id="voice-btn"></button></div>
+      <div class="bar hidden" id="voice-bar"><i></i></div>
+    </section>
+
+    <section id="engine-sec" class="hidden">
+      <div class="label"><span class="meta">Where your voice is transcribed</span></div>
+      <div class="opts row two" data-group="mode">
+        <button class="chip" data-v="online">Automatic</button>
+        <button class="chip" data-v="offline">Only on this computer</button>
+      </div>
+      <div class="hint" id="mode-hint"></div>
+    </section>
+
+    <section id="back-sec" class="hidden">
+      <div class="label"><span class="meta">Return text to where you started</span><span class="meta" style="opacity:.6">Optional</span></div>
+      <div class="opts row two" data-group="back">
+        <button class="chip" data-v="off">Off</button>
+        <button class="chip" data-v="on">On</button>
+      </div>
+      <div class="hint" id="back-hint"></div>
+    </section>
+
     <section id="hotkey-sec" class="hidden">
       <div class="label"><span class="meta">Hold to talk</span></div>
       <div class="opts row" data-group="hotkey">
@@ -214,8 +223,8 @@ nav button:hover { color: var(--muted-ink); } nav button.on { color: var(--ink);
     <section>
       <div class="label"><span class="meta">Keep history</span></div>
       <div class="opts row two" data-group="history">
-        <button class="chip" data-v="on">On</button>
         <button class="chip" data-v="off">Off</button>
+        <button class="chip" data-v="on">On</button>
       </div>
       <div class="hint">Saved only on this computer. Switching it off keeps what's already there.</div>
     </section>
@@ -328,7 +337,7 @@ async function save(change) {
   $("#saved").textContent = "Saved"; clearTimeout(savedTimer); savedTimer = setTimeout(() => $("#saved").textContent = "", 1500);
 }
 function modeHint() {
-  const off = state.mode === "offline", v = state.voice === "ready";
+  const off = state.mode === "offline", v = state.voice === "on" && state.download === "ready";
   $("#mode-hint").textContent = off ? "Audio never leaves this computer. No Smart clean-up."
     : v ? "Groq and this computer race, and the first good answer wins." : "Uses Groq.";
 }
@@ -340,6 +349,8 @@ function pick(group, v) {
   if (group === "hotkey") state.keys = $(`[data-group="hotkey"] [data-v="${v}"]`).textContent;
   if (group === "mode") { modeHint(); const off = v === "offline";
     $("#key-sec").style.opacity = $("#clean-sec").style.opacity = off ? .4 : 1; }
+  if (group === "voice") { switchVoice(v); return; }
+  if (group === "back") { switchBack(v); return; }
   if (group === "style") save({ style: v, custom: $("#custom").value.trim() }); else save({ [group]: v });
 }
 document.querySelectorAll("[data-group]").forEach(g =>
@@ -367,26 +378,48 @@ onType("#key", testKey);
 $("#test").onclick = () => { checked = null; testKey(); };
 $("#done").onclick = () => call("close");
 
-/* ---------- the voice model ---------- */
+/* ---------- optional extras ---------- */
 let polling;
 function drawVoice(p) {
-  state.voice = p.state;
-  const text = { none: p.percent ? "The download was interrupted. It continues where it stopped." : "Faster, works offline, and shows your words while you talk. 510 MB, uses about 800 MB of memory while dictating.",
-    downloading: `Downloading… ${p.percent}%`, ready: "Ready. Works offline and shows your words while you talk.", error: p.error || "Something went wrong." }[p.state];
-  $("#voice-hint").textContent = text;
-  const b = $("#voice-btn"); b.textContent = { none: p.percent ? "Continue" : "Download", ready: "Remove", error: "Try again" }[p.state] || ""; b.classList.toggle("hidden", p.state === "downloading");
+  state.download = p.state;
+  const on = state.voice === "on", what = "Works offline and shows your words while you talk.";
+  $("#voice-hint").textContent =
+    p.state === "downloading" ? `Downloading… ${p.percent}%. You can keep using yap.`
+    : p.state === "error" && on ? p.error
+    : p.state === "ready" ? (on ? `${what} Uses about 800 MB of memory while you dictate.` : `${what} Already downloaded.`)
+    : on ? "The download stopped. It continues where it left off." : `${what} Turning it on downloads 510 MB.`;
+  const b = $("#voice-btn");
+  b.textContent = p.state === "downloading" ? "" : on ? { none: "Continue", error: "Try again" }[p.state] || "" : p.state === "ready" ? "Remove download" : "";
+  b.classList.toggle("hidden", !b.textContent);
   $("#voice-bar").classList.toggle("hidden", p.state !== "downloading"); $("#voice-bar i").style.width = p.percent + "%";
-  $("#engine-sec").classList.toggle("hidden", p.state !== "ready" && !state.offline_option && state.mode !== "offline");
-  if (p.state === "ready") $("#done").disabled = false;
+  $("#engine-sec").classList.toggle("hidden", !(on && p.state === "ready") && state.mode !== "offline");
+  if (on && p.state === "ready") $("#done").disabled = false;
   modeHint(); clearTimeout(polling);
-  if (p.state === "downloading") polling = setTimeout(async () => drawVoice(await call("voice")), 700);
+  if (p.state === "downloading") polling = setTimeout(async () => drawVoice(await call("voice_state")), 700);
 }
-$("#voice-btn").onclick = async () => {
-  const removing = state.voice === "ready";
-  await call(removing ? "voice_remove" : "voice_download");
-  if (removing && state.mode === "offline") pick("mode", "online");
-  drawVoice(removing ? await call("voice") : { state: "downloading", percent: 0 });
-};
+async function switchVoice(v) {
+  if (!loaded) return;
+  const toGroq = v === "off" && state.mode === "offline" && !state.offline_option;  // nothing left to transcribe with here
+  if (toGroq) pick("mode", "online");
+  await save(toGroq ? { voice: v, mode: "online" } : { voice: v });
+  let p = await call("voice_state");
+  if (v === "on" && p.state !== "ready") p = { state: "downloading", percent: p.percent || 0 };  // it is just starting
+  drawVoice(p);
+  if (toGroq) $("#voice-hint").textContent = "Off. Your voice is now transcribed by Groq.";
+}
+$("#voice-btn").onclick = async () => state.voice === "on" ? switchVoice("on") : drawVoice(await call("voice_remove"));
+
+function drawBack(s) {
+  $("#back-hint").textContent = {
+    off: "Switch tabs or windows while you talk, and the text still lands where you began. Adds a small GNOME extension and turns on GNOME's accessibility setting.",
+    waiting: "On. Works fully the next time you log in.",
+    ready: "On. Switch tabs or windows while you talk, and the text still lands where you began.",
+  }[s];
+}
+async function switchBack(v) {
+  if (!loaded) return;
+  await save({ back: v }); drawBack(await call("back_state"));
+}
 
 addEventListener("scroll", () => $("#top").classList.toggle("scrolled", scrollY > 4), { passive: true });
 document.addEventListener("keydown", e => { if (e.key === "Escape") call("close"); });
@@ -397,11 +430,11 @@ async function init() {
   $("#key").value = checked = s.key; $("#context").value = s.context; $("#custom").value = s.custom;
   $("#version").textContent = "yap " + s.version;
   words = s.dictionary; state.offline_option = s.offline_option;
-  for (const g of ["mode", "style", "clean", "clip", "history", "hotkey"]) pick(g, s[g]);
+  for (const g of ["mode", "style", "clean", "clip", "history", "hotkey", "voice", "back"]) pick(g, s[g]);
   if (s.linux) $("#hotkey-sec").classList.remove("hidden");
-  if (s.voice) { $("#voice-sec").classList.remove("hidden"); drawVoice(s.voice); }
+  if (s.voice_state) { $("#voice-sec").classList.remove("hidden"); drawVoice(s.voice_state); }
   else if (s.offline_option) $("#engine-sec").classList.remove("hidden");
-  $("#login-note").classList.toggle("hidden", !s.needs_login);
+  if (s.back_state) { $("#back-sec").classList.remove("hidden"); drawBack(s.back_state); }
   drawWords(); loaded = true;
   if (s.first_run) { $("#done").classList.remove("hidden"); show("settings"); $("#key").focus(); }
   else { items = await call("history"); show("history"); }

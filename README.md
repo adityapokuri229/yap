@@ -16,12 +16,12 @@ No subscription, no account, no Electron.
 ## Why yap
 
 - **The text goes where you started.** Switch tabs or windows while you talk: yap still fills the field you began in,
-  without touching what you're looking at. (Linux with GNOME.)
+  without touching what you're looking at. (Linux with GNOME, switched on in Settings.)
 - **It types what you meant.** "Meet at 7, sorry 8" becomes "Meet at 8 PM". Spoken lists become numbered lists,
   um and uh disappear, and your dictionary fixes names it mishears.
 - **Fast.** Text usually lands well under a second after you let go. On Linux, Groq and an optional model on your own
   computer can race, so a slow connection doesn't hold you up.
-- **Works offline (Linux).** One click downloads the voice model. It also shows your words while you talk.
+- **Works offline (Linux).** Switch on the voice model in Settings. It also shows your words while you talk.
 - **Talks like you.** Slang and mixed languages (Gen Z, Hinglish in Roman script) stay as you said them.
 - **Small and free.** No Electron, about 60 MB of memory when idle, and Groq's free tier covers daily use.
 
@@ -39,7 +39,7 @@ Or download `yap-linux.tar.gz` from [Releases](https://github.com/adityapokuri22
 tar xzf yap-linux.tar.gz && ./yap-linux/install.sh
 ```
 Either way it installs what's needed (asks for your sudo password), adds yap to your app menu, starts it on login
-and opens the window. **On GNOME, log out and back in once** so yap's small Shell extension loads.
+and opens the window. Log out and back in once if it tells you to.
 
 **Windows / macOS:** download from [Releases](https://github.com/adityapokuri229/yap/releases/latest), run it,
 paste your key, done.
@@ -58,8 +58,15 @@ From source, manual steps, autostart on Windows/macOS and offline mode: [docs/IN
 1. Hold **`Ctrl+Shift`** (shortcuts like `Ctrl+Shift+T` still work). A small pill shows a waveform and, with the voice
    model installed, your last few words. `Esc` cancels.
 2. Talk. Let go. Your speech is turned into text and tidied up.
-3. The text goes into the field where you started. If you've moved on, yap fills it in the background. Some apps don't
-   allow that (Chrome is one): then the pill says **Click to insert** and waits.
+3. The text is typed where your cursor is.
+
+Two extras are **off until you switch them on** in Settings (Linux):
+
+- **Voice on this computer** (510 MB download): works offline and shows your last few words while you talk. Uses about
+  800 MB of memory while you dictate.
+- **Return text to where you started** (GNOME): switch tabs or windows while you talk, and yap fills the field you began in.
+  Some apps don't allow that in the background (Chrome is one): then the pill says **Click to insert** and waits. It adds
+  a small GNOME extension, which loads the next time you log in. Switching it off removes it again.
 
 On Windows and macOS yap types into whatever is focused.
 
@@ -104,8 +111,8 @@ Every key, with defaults: [AGENTS.md → Step 3](AGENTS.md#step-3-write-the-conf
 **Is it really free?** Yes. Groq's free tier allows far more than normal dictation (about 12 smart clean-ups a
 minute; if you go over, the raw text is typed instead).
 
-**Does it work on Wayland?** Yes, that's what the Linux app is made for. On GNOME a small Shell extension draws the pill
-and puts text into the right window. Without it, yap types into the focused field with `ydotool`.
+**Does it work on Wayland?** Yes, that's what the Linux app is made for. yap types into the focused
+field with `ydotool`; the optional GNOME extension can also return text to the window you started in.
 
 **Hindi, Hinglish, other languages?** Groq Whisper is multilingual. Pick **Hinglish** or write your own style
 example under **How you talk**. The offline model knows English and 24 other European languages, but not Hindi.

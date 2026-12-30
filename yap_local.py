@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """On-device speech to text (Linux): Parakeet Ultra through transcribe.cpp.
 
-Optional: yap downloads it (about 510 MB, checked against the SHA-256 sums below) when the user asks for it in
-Settings. The model runs in a child process that starts with the first dictation and exits after a few idle
+Optional and off by default: yap downloads it (about 510 MB, checked against the SHA-256 sums below) when the user
+switches it on in Settings. The model runs in a child process that starts with the first dictation and exits after a few idle
 minutes, so its memory is only used while you dictate and a crash in it can't take yap down.
 
     yap_local.py --serve      the child process
@@ -121,6 +121,10 @@ class Engine:
                 if time.monotonic() - self.last_used > IDLE_EXIT_S:
                     self._stop()
                     return
+
+    def stop(self):
+        with self.lock:
+            self._stop()
 
     def _stop(self):
         if self.proc:
@@ -290,10 +294,10 @@ def progress() -> dict:
     return p
 
 
-def _report(state, percent=0, error=""):
+def _report(state, percent=0, error="", pid=None):
     tmp = PROGRESS + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
-        json.dump({"state": state, "percent": percent, "error": error, "pid": os.getpid()}, f)
+        json.dump({"state": state, "percent": percent, "error": error, "pid": pid or os.getpid()}, f)
     os.replace(tmp, PROGRESS)
 
 
@@ -371,8 +375,19 @@ def download():
 def start_download():
     if supported() and progress()["state"] not in ("downloading", "ready"):
         os.makedirs(DIR, exist_ok=True)
-        subprocess.Popen([sys.executable, os.path.realpath(__file__), "--download"], start_new_session=True,
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        percent = progress()["percent"]
+        p = subprocess.Popen([sys.executable, os.path.realpath(__file__), "--download"], start_new_session=True,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        _report("downloading", percent, pid=p.pid)
+
+
+def stop_download():
+    p = progress()
+    if p["state"] == "downloading":
+        try:
+            os.kill(p["pid"], 15)
+        except OSError:
+            pass
 
 
 def remove():
