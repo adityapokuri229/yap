@@ -63,7 +63,7 @@ def _mac_app():
 def supported():
     if not _asset_name():
         return False
-    if sys.platform == "darwin" and "/AppTranslocation/" in _mac_app():
+    if sys.platform == "darwin" and "AppTranslocation" in _mac_app().split(os.sep):
         core.log("no updates: move yap to the Applications folder and open it from there")
         return False
     if sys.platform.startswith("linux") and os.path.isdir(os.path.join(_linux_dir(), ".git")):
