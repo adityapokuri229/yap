@@ -45,7 +45,7 @@
 <br>
 
 <p align="center">
-  <img src="assets/window.webp" width="100%" alt="Left: yap's one page of switches, with an explanation showing above the Groq switch. Right: the history, with search.">
+  <img src="assets/window.webp" width="100%" alt="Left: yap's one page of switches. Right: the history, with search.">
 </p>
 
 <p align="center">
