@@ -150,6 +150,18 @@ def page_html() -> str:
     return page.replace("__INTER__", "data:font/ttf;base64," + base64.b64encode(read("inter.ttf")).decode())
 
 
+def _let_macos_quit():
+    """macOS ends an app's event loop only when one more event arrives, so send one after the window has closed.
+
+    Without it the process stays, unseen, until the mouse moves.
+    """
+    from AppKit import NSApp, NSEvent
+    from PyObjCTools import AppHelper
+
+    make = NSEvent.otherEventWithType_location_modifierFlags_timestamp_windowNumber_context_subtype_data1_data2_
+    AppHelper.callAfter(lambda: NSApp.postEvent_atStart_(make(15, (0, 0), 0, 0, 0, None, 0, 0, 0), True))  # 15: our own
+
+
 def run_settings(test=False) -> bool:
     """Windows/macOS: show the window until it is closed. True once yap has what it needs.
 
@@ -174,6 +186,8 @@ def run_settings(test=False) -> bool:
         pass
     api._window = webview.create_window("yap", html=page_html(), js_api=api, width=width, height=height,
                                         min_size=(380, 480), background_color="#08090a", hidden=True)
+    if sys.platform == "darwin":
+        api._window.events.closed += _let_macos_quit
     if test:
         threading.Timer(60, lambda: drawn.is_set() or os._exit(1)).start()
     webview.start()
