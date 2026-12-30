@@ -15,7 +15,8 @@
 </p>
 
 <p align="center">
-  <a href="https://adityapokuri229.github.io/yap/"><img src="assets/web-page.svg" width="220" alt="See the web page"></a>
+  <a href="https://adityapokuri229.github.io/yap/"><img src="assets/web-page.svg" width="200" alt="Web page"></a>
+  <a href="CHANGELOG.md"><img src="assets/changelog.svg" width="200" alt="Changelog"></a>
 </p>
 
 <br>
