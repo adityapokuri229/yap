@@ -27,7 +27,7 @@ class _LazyNumpy:
 
 np = _LazyNumpy()
 
-__version__ = "0.3.2"
+__version__ = "0.3.3"
 
 CONFIG_PATH = os.path.expanduser("~/.config/yap/config.json")
 HISTORY_PATH = os.path.expanduser("~/.config/yap/history.jsonl")
@@ -76,7 +76,8 @@ CASUAL_HINT = (
 MIN_DURATION_S = 0.25
 TAIL_S = 0.3  # keep recording this long after the hotkey is released
 PADDING = b"\0\0" * (SAMPLE_RATE // 2)  # 0.5 s of silence at the end; Whisper drops words at an abrupt end
-SILENCE_RMS = 120
+SILENCE_RMS = 120  # louder than this counts as sound, whatever it is
+WHISPER_RMS = 12  # from here on only a voice counts (see `voiced`), for a quiet speaker or a low microphone level
 FRAME_BYTES = 640  # 20 ms at 16 kHz mono s16
 MIN_SPEECH_S = 0.2  # sustained sound needed; a mic-wake click or key tap lasts only a few frames
 HALLUCINATIONS = {"thank you", "thank you very much", "thanks for watching", "you"}
@@ -622,9 +623,34 @@ def speech_threshold(levels) -> float:
     return max(SILENCE_RMS, min(4 * floor, 1200))  # capped, so non-stop loud speech still counts
 
 
+def voiced(pcm: bytes, frames):
+    """Which of these 20 ms frames hold a voice? Vowels repeat 70 to 400 times a second; clicks and hiss don't."""
+    x = np.frombuffer(pcm, dtype=np.int16).astype(np.float32)
+    size, step = 640, FRAME_BYTES // 2  # look at 40 ms around each frame
+    starts = np.clip(np.asarray(frames) * step - (size - step) // 2, 0, max(0, len(x) - size))
+    if len(x) < size or not len(starts):
+        return np.zeros(len(starts), dtype=bool)
+    w = x[starts[:, None] + np.arange(size)]
+    w = w - w.mean(axis=1, keepdims=True)
+    r = np.fft.irfft(np.abs(np.fft.rfft(w, 2 * size)) ** 2)[:, :SAMPLE_RATE // 70]
+    r = r / np.maximum(r[:, :1], 1) * (size / (size - np.arange(r.shape[1])))
+    first = SAMPLE_RATE // 400
+    best = r[:, first:].argmax(axis=1) + first
+    peak = r[np.arange(len(r)), best]
+    dip = np.minimum.accumulate(r, axis=1)[np.arange(len(r)), best]  # a slow thump never dips before its "peak"
+    return (peak > 0.55) & (peak - dip > 0.4)
+
+
 def speech_seconds(pcm: bytes) -> float:
     levels = frame_levels(pcm)
-    return float((levels > speech_threshold(levels)).sum()) * FRAME_BYTES / BYTES_PER_SEC
+    limit = speech_threshold(levels)
+    loud = int((levels > limit).sum())
+    if limit <= SILENCE_RMS and loud * FRAME_BYTES < BYTES_PER_SEC * MIN_SPEECH_S:
+        floor = float(np.percentile(levels, 20)) if len(levels) else 0.0
+        quiet = np.flatnonzero((levels > max(WHISPER_RMS, 2.5 * floor)) & (levels <= limit))
+        runs = np.split(v := quiet[voiced(pcm, quiet)], np.flatnonzero(np.diff(v) > 1) + 1)
+        loud += sum(len(run) for run in runs if len(run) >= 4)  # a vowel lasts 80 ms or more, a key tap doesn't
+    return loud * FRAME_BYTES / BYTES_PER_SEC
 
 
 def strip_leading_click(pcm: bytes) -> bytes:
@@ -716,7 +742,7 @@ def boost_quiet(pcm: bytes) -> bytes:
 def _turn_up(pcm: bytes, x, peak: float) -> bytes:
     if peak < 30 or peak >= 6000:
         return pcm
-    return np.clip(x * min(8.0, 10000 / peak), -32768, 32767).astype(np.int16).tobytes()
+    return np.clip(x * min(40.0, 10000 / peak), -32768, 32767).astype(np.int16).tobytes()
 
 
 def apply_dictionary(text: str, cfg: dict) -> str:

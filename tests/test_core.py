@@ -229,6 +229,14 @@ def test_silence_and_quiet_voices():
     voice = noise.copy()
     voice[4000:11000] += (210 * np.sin(np.arange(7000) * 0.2)).astype(np.int16)
     assert core.should_transcribe(voice.tobytes())
+    t, rng = np.arange(24000) / 16000, np.random.default_rng(2)
+    tone = sum(np.sin(2 * np.pi * 140 * k * t) / k for k in range(1, 8)) * (np.sin(2 * np.pi * 3 * t) > 0)  # syllables
+    for level, heard in ((40, True), (2, False)):  # a soft voice or a low mic level, then nothing but hiss
+        assert core.should_transcribe((level * tone + rng.normal(0, 4, t.size)).astype(np.int16).tobytes()) is heard, level
+    taps = rng.normal(0, 4, t.size)
+    for at in range(2000, 22000, 4000):
+        taps[at:at + 600] += 100 * np.exp(-np.arange(600) / 90) * np.sin(np.arange(600) * 0.4)
+    assert not core.should_transcribe(taps.astype(np.int16).tobytes()), "typing isn't talking"
     try:
         core.transcribe(b"\0" * 64000, {"groq_api_key": "x"})
         raise AssertionError("a muted microphone must be reported")

@@ -2,6 +2,11 @@
 
 yap updates itself, so you don't have to do anything to get a new version. The newest version is at the top.
 
+## 0.3.3 (2026-12-31)
+
+- You can sit back: yap hears soft voices, and microphones that are turned down low. Before, it often answered "Didn't catch that".
+  It now listens for a voice instead of loudness, so silence, typing and fans still don't count.
+
 ## 0.3.2 (2026-12-31)
 
 - **Names** no longer show up when you didn't say them. They were sent to the voice model as a hint, and it wrote them even
