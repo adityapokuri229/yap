@@ -24,6 +24,11 @@
   <img src="assets/says.webp" width="100%" alt="Four examples. Slips: 7pm, sorry, 8pm becomes 8 PM. Fillers: um and uh are gone. Lists: bananas, apples becomes a numbered list. Hinglish stays Hinglish.">
 </p>
 
+<p align="center">
+  Tidied up every time, or only when you want it:<br>
+  <kbd>Ctrl</kbd> <kbd>Shift</kbd> types what you said. Add <kbd>Alt</kbd>, and it types what you meant.
+</p>
+
 <br>
 
 <p align="center">

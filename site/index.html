@@ -53,9 +53,13 @@ h2{font-size:clamp(36px,6vw,68px);font-weight:650;letter-spacing:-.042em;line-he
 .pick button:hover{color:#fff}.pick [aria-pressed=true]{background:var(--ink);color:#0b0c0e}
 
 /* say it, then watch it get tidied */
-#say{text-align:center}#say .sub{margin-inline:auto}
+#say{text-align:center}#say .sub{margin-inline:auto;text-wrap:balance}
 #line{margin:clamp(44px,6vw,76px) auto 0;height:4.1em;max-width:17.5em;display:flex;align-items:center;justify-content:center;font-size:clamp(30px,5.3vw,60px);font-weight:620;letter-spacing:-.038em;line-height:1.24}
-#sayPick{margin-top:34px}
+.keys{display:flex;justify-content:center;gap:8px;margin-top:20px}
+.keys>*{font:550 15px/1 Inter,system-ui,sans-serif;letter-spacing:-.01em;padding:12px 16px;border-radius:10px;border:1.5px solid var(--line);box-shadow:0 2.5px 0 var(--line);background:#15171a;color:var(--soft)}
+#alt-key{cursor:pointer;transition:background .3s,color .3s,border-color .3s,box-shadow .2s,transform .2s var(--ease)}#alt-key:hover{color:#fff}
+#alt-key[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#0b0c0e;box-shadow:0 0 34px rgba(244,244,245,.22);transform:translateY(2.5px)}
+#sayPick{margin-top:30px}
 #words{display:block}
 #words .w{display:inline-block;white-space:pre;color:#868a92;transition:color .45s,opacity .22s}
 #words .w.off{opacity:0}
@@ -192,8 +196,9 @@ footer a{text-decoration:none}footer a:hover{color:#fff}
 </div></div>
 <div class="in">
 
-<section id="say"><h2>Talk like you talk</h2><p class="sub">yap types what you meant. Or word for word, until you add Alt.</p>
+<section id="say"><h2>Talk like you talk</h2><p class="sub">yap types what you meant. Always, or only when you add Alt.</p>
 <div id="line"><span id="words" aria-live="off">Let's have the meeting at 8 PM.</span></div>
+<div class="keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><button id="alt-key" aria-pressed="true" aria-label="Alt: tidy up this sentence">Alt</button></div>
 <div class="pick" id="sayPick"><button aria-pressed="true">Slips</button><button aria-pressed="false">Fillers</button><button aria-pressed="false">Lists</button><button aria-pressed="false">Hinglish</button></div>
 </section>
 
@@ -266,7 +271,9 @@ const LINES = [
   [["I"], ["need"], ["to"], ["buy", "buy:"], ["bananas,", "Bananas", "1) "], ["apples.", "Apples", "2) "]],
   [["Ah,", ""], ["kal", "Kal"], ["ka"], ["plan"], ["cancel"], ["ho"], ["gaya,"], ["um,", ""], ["but"], ["I'll"], ["come."]]];
 const words = $("#words"); let turn = 0, sayAt = 0, sayOn = false;
-async function say(i) {
+const altKey = $("#alt-key"), alt = on => altKey.setAttribute("aria-pressed", on);
+// how: undefined = words arrive, then Alt tidies them; "raw" = as said; "tidy" = as said, then tidied
+async function say(i, how) {
   const me = ++turn, gone = () => me !== turn;
   sayAt = i; words.className = ""; words.replaceChildren();
   const list = LINES[i].map(([said, typed, mark]) => { const w = document.createElement("span");
@@ -275,10 +282,14 @@ async function say(i) {
       if (typed === "") w.remove(); else if (typed) w.textContent = typed + " ";
       if (mark) { w.before(document.createElement("br")); const m = document.createElement("span"); m.className = "new"; m.textContent = mark; w.before(m); } }
     words.classList.add("done"); if (list.some(l => l.mark)) words.classList.add("list"); };
-  if (still) { list.forEach(l => l.w.classList.remove("off")); return tidy(); }
-  await sleep(200);
-  for (const {w} of list) { if (gone()) return; w.classList.remove("off"); await sleep(170); }
-  await sleep(550); if (gone()) return;
+  if (how || still) list.forEach(l => l.w.classList.remove("off"));
+  alt(!!still && how !== "raw");
+  if (how === "raw") return words.classList.add("done");
+  if (still) return tidy();
+  if (!how) { await sleep(200);
+    for (const {w} of list) { if (gone()) return; w.classList.remove("off"); await sleep(170); }
+    await sleep(550); if (gone()) return; }
+  alt(true);
   list.forEach(l => l.typed === "" && l.w.classList.add("cut"));
   await sleep(700); if (gone()) return;
   const kept = list.filter(l => l.typed !== ""), from = kept.map(l => l.w.getBoundingClientRect());
@@ -289,7 +300,8 @@ async function say(i) {
   await sleep(3200); if (gone()) return;
   if (sayOn) { const next = (i + 1) % LINES.length; setSay(next); say(next); }
 }
-const setSay = picker($("#sayPick"), say);
+const setSay = picker($("#sayPick"), i => say(i));
+altKey.onclick = () => say(sayAt, altKey.getAttribute("aria-pressed") === "true" ? "raw" : "tidy");
 seen($("#line"), on => { if (on && !sayOn) { sayOn = true; say(sayAt); } else if (!on) { sayOn = false; if (!still) turn++; } }, .5);
 
 /* ---- the race: both start the moment you let go ---- */
