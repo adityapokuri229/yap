@@ -463,6 +463,17 @@ def self_test(window: bool) -> int:
     return 0
 
 
+def online_test() -> int:
+    """Can this build reach Groq and GitHub securely? For the release workflow; uses a made-up key."""
+    import updater
+
+    groq = core.check_groq_key("gsk_test")
+    print("Groq:", groq)
+    updater._get(f"https://github.com/{updater.REPO}/releases/latest/download/checksums.txt")
+    print("GitHub: ok")
+    return 0 if groq.startswith("Key rejected") else 1
+
+
 def settings_cmd():
     if getattr(sys, "frozen", False):
         return [sys.executable, "--setup"]
@@ -485,7 +496,7 @@ if __name__ == "__main__":
     if "--version" in sys.argv:
         sys.exit(print(f"yap {core.__version__}"))
     if "--self-test" in sys.argv:
-        sys.exit(self_test("window" in sys.argv))
+        sys.exit(online_test() if "online" in sys.argv else self_test("window" in sys.argv))
     if not core.single_instance():
         # yap is already running (e.g. opened again from the Start menu or Launchpad): show settings.
         subprocess.run(settings_cmd())

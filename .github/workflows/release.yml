@@ -25,6 +25,7 @@ jobs:
       - name: It starts, and shows the pill and the window
         run: |
           dist/yap-windows.exe --self-test
+          dist/yap-windows.exe --self-test online
           dist/yap-windows.exe --self-test window & app=$!
           mkdir pictures
           for i in $(seq 12); do sleep 2; python -c "from PIL import ImageGrab; ImageGrab.grab().save('pictures/windows-$i.png')" || true; done
@@ -62,6 +63,14 @@ jobs:
           mkdir pictures
           for i in $(seq 12); do sleep 2; screencapture -x pictures/${{ matrix.file }}-$i.png || true; done
           wait $app
+      - name: It reaches Groq and GitHub on a Mac without Python's certificates
+        run: |
+          list=$(python -c "import ssl; print(ssl.get_default_verify_paths().openssl_cafile)")
+          echo "hiding $list"
+          sudo mv "$list" "$list.hidden"
+          python -c "import http.client; http.client.HTTPSConnection('api.groq.com').connect()" 2>&1 | tail -1 | grep CERTIFICATE_VERIFY_FAILED
+          dist/yap.app/Contents/MacOS/yap --self-test online
+          sudo mv "$list.hidden" "$list"
       - name: It can update itself
         run: python tests/update_for_real.py
       - uses: actions/upload-artifact@v7

@@ -32,7 +32,7 @@ FROZEN = getattr(sys, "frozen", False)
 def _get(url, timeout=30):
     req = urllib.request.Request(url, headers={"User-Agent": f"yap/{core.__version__}",
                                                "Accept": "application/vnd.github+json"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 (fixed https URLs)
+    with urllib.request.urlopen(req, timeout=timeout, context=core.secure()) as r:  # noqa: S310 (fixed https URLs)
         return r.read()
 
 

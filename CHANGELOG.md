@@ -2,6 +2,11 @@
 
 yap updates itself, so you don't have to do anything to get a new version. The newest version is at the top.
 
+## 0.3.8 (2026-12-31)
+
+- **Mac:** yap connects to Groq on every Mac. Before, it said "Can't reach Groq" unless Python was installed. Updates failed for the
+  same reason, so if you have an older version on a Mac, download yap once more.
+
 ## 0.3.7 (2026-12-31)
 
 - Two dictations in a row no longer stick together ("Hello.How are you?"): yap ends every sentence with a space. A single word, such

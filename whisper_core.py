@@ -8,6 +8,7 @@ import os
 import queue
 import re
 import socket
+import ssl
 import sys
 import threading
 import time
@@ -27,7 +28,7 @@ class _LazyNumpy:
 
 np = _LazyNumpy()
 
-__version__ = "0.3.7"
+__version__ = "0.3.8"
 
 CONFIG_PATH = os.path.expanduser("~/.config/yap/config.json")
 HISTORY_PATH = os.path.expanduser("~/.config/yap/history.jsonl")
@@ -256,6 +257,25 @@ def _resolve(host: str, limit_s: float) -> bool:
     return bool(result)
 
 
+_secure = None
+
+
+def secure():
+    """Which websites to trust: the system's list plus the one that comes with yap. Python finds no list at all on a
+    Mac without Python, and Windows only has the certificates it has needed before."""
+    global _secure
+    if _secure is None:
+        context = ssl.create_default_context()
+        try:
+            import certifi
+
+            context.load_verify_locations(certifi.where())
+        except (ImportError, OSError):
+            pass  # Linux: the system's list is enough
+        _secure = context
+    return _secure
+
+
 class _KeepAliveClient:
     """Reuses HTTPS connections to one host and fails fast when offline.
 
@@ -274,7 +294,7 @@ class _KeepAliveClient:
     def _open(self):
         if not _resolve(self.host, self.DNS_LIMIT_S):
             raise OfflineError(f"{self.host}: DNS lookup failed (offline?)")
-        conn = http.client.HTTPSConnection(self.host, timeout=self.CONNECT_TIMEOUT_S)
+        conn = http.client.HTTPSConnection(self.host, timeout=self.CONNECT_TIMEOUT_S, context=secure())
         try:
             conn.connect()
         except OSError as e:
@@ -356,7 +376,9 @@ def check_groq_key(key: str) -> str:
     try:
         GROQ.request("GET", "/openai/v1/models", None, {"Authorization": f"Bearer {key}"}, timeout=8)
         return ""
-    except OfflineError:
+    except OfflineError as e:
+        if "CERTIFICATE" in str(e):
+            return "No secure connection to Groq. Is the computer's date right?"
         return "Can't reach Groq (offline?)"
     except TranscriptionError as e:
         return "Key rejected (HTTP 401)" if "HTTP 401" in str(e) else str(e)[:120]
