@@ -284,6 +284,16 @@ def test_dictations_do_not_stick_together():
     assert yap_insert.join(" ", more("Hello.")) == "Hello. ", "never two spaces"
 
 
+def test_exams():
+    for heard, right in (("I'm preparing for JEEE.", "I'm preparing for JEE."), ("J double E mains", "JEE mains"),
+                         ("J.E.E. is hard", "JEE. is hard"), ("jee advanced", "JEE advanced"),
+                         ("JEEE and neat", "JEE and NEET"), ("neat or JEE", "NEET or JEE"), ("My neat exam", "My NEET exam"),
+                         ("neat UG", "NEET UG"), ("N-E-E-T", "NEET"), ("NEET", "NEET")):
+        assert core.spell_exams(heard) == right, core.spell_exams(heard)
+    for same in ("That's neat.", "neat and clean", "Haan jee, theek hai.", "Gee, thanks", "a jeep"):
+        assert core.spell_exams(same) == same, core.spell_exams(same)
+
+
 def test_hotkey():
     log = []
     hk = core.HoldHotkey(30, lambda: log.append("start"), lambda: log.append("stop"),

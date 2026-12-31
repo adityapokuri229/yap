@@ -6,6 +6,7 @@ yap updates itself, so you don't have to do anything to get a new version. The n
 
 - Two dictations in a row no longer stick together ("Hello.How are you?"): yap ends every sentence with a space. A single word, such
   as an email address, stays without one.
+- The exams JEE and NEET are spelled right, instead of "JEEE" and "neat".
 
 ## 0.3.6 (2026-12-31)
 

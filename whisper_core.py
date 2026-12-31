@@ -768,6 +768,20 @@ def apply_dictionary(text: str, cfg: dict) -> str:
     return text
 
 
+_EXAM = r"(?:exams?|aspirants?|coaching|prep|preparation|syllabus)\b"
+_WITH = r"\s*(?:,|/|&|\band\b|\bor\b|\baur\b|\bya\b|\bvs\b)\s*"
+
+
+def spell_exams(text: str) -> str:
+    """JEE and NEET sound like "jee" and "neat". Ordinary words only change next to a word that gives them away."""
+    text = re.sub(r"\bJEEE+\b|\bJ[. -]E[. -]E\b|\bJ[ -]?double[ -]?E\b", "JEE", text, flags=re.IGNORECASE)
+    text = re.sub(rf"\b(?:jee|gee)(?=\s+(?:mains?\b|advanced?\b|{_EXAM}))", "JEE", text, flags=re.IGNORECASE)
+    text = re.sub(r"\bN[. -]E[. -]E[. -]T\b", "NEET", text, flags=re.IGNORECASE)
+    text = re.sub(rf"\b(?:neat|neet)(?=\s+(?:UG\b|PG\b|{_EXAM}))", "NEET", text, flags=re.IGNORECASE)
+    text = re.sub(rf"\b(JEE(?:\s+(?:mains?|advanced))?{_WITH})(?:neat|neet)\b", r"\1NEET", text, flags=re.IGNORECASE)
+    return re.sub(rf"\b(?:neat|neet)({_WITH})(?:JEE|gee)\b", r"NEET\1JEE", text, flags=re.IGNORECASE)
+
+
 def names_nearby(text: str, cfg: dict) -> list:
     """The names that something in the text sounds like. Only these may be offered to the clean-up model."""
     said = re.findall(r"\w+", text.lower())
@@ -833,9 +847,11 @@ def transcribe(pcm: bytes, cfg: dict, backup=None, offline=False, upload=None) -
         raise TranscriptionError("Open yap to finish setting up")
     log(f"transcribed {secs:.1f}s in {(time.monotonic() - t0) * 1000:.0f} ms by {engine} ({len(text)} chars), {loudness(pcm)}")
     if engine == "Groq":
-        text = clean_whisper(text, pcm, prompt)
+        text = spell_exams(clean_whisper(text, pcm, prompt))
         if text and cfg.get("use_llm"):
             text = tidy(text, key, cfg)
+    else:
+        text = spell_exams(text)
     return apply_dictionary(text, cfg) if key and cfg.get("use_llm") else text
 
 
