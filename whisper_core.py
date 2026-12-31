@@ -27,7 +27,7 @@ class _LazyNumpy:
 
 np = _LazyNumpy()
 
-__version__ = "0.3.5"
+__version__ = "0.3.6"
 
 CONFIG_PATH = os.path.expanduser("~/.config/yap/config.json")
 HISTORY_PATH = os.path.expanduser("~/.config/yap/history.jsonl")
@@ -43,6 +43,7 @@ BASE_CONFIG = {
     "bar_count": 8,
     "groq_api_key": "",
     "use_llm": True,
+    "tidy_key": False,  # use_llm only for dictations with Alt held too, see tidy_key()
     "intent_correction": True,
     "llm_context": "",
     "llm_prompt": "",
@@ -66,6 +67,14 @@ HOTKEYS = {
     "ctrl+super": ("ctrl", "super"),
     "right ctrl": ("rctrl",),
 }
+
+
+def tidy_key(cfg: dict) -> str:
+    """"Tidy up with Alt": the key that asks for clean-up when it's held too, or "" if that's off."""
+    if not cfg.get("tidy_key"):
+        return ""
+    return "shift" if "alt" in HOTKEYS.get(cfg.get("hotkey"), ()) else "alt"
+
 
 # The "Casual speech" switch: a tested whisper_prompt for slang and Hinglish (see AGENTS.md, step 4).
 CASUAL_HINT = (
@@ -906,15 +915,17 @@ class HoldHotkey:
     Recording starts once every key in `needs` has been held for `hold_ms` with no other key pressed;
     any other key during that time (e.g. Ctrl+Shift+T) cancels it. Letting go of one key stops recording.
     `on_arm` runs the moment the keys are down (to open the mic early), `on_disarm` if it was a shortcut after all.
-    Feed it with press(kind)/release(kind); kinds not in `needs` count as other keys.
+    `extra` is a key that may be held too, from the start or later: `with_extra` then says so in on_stop.
+    Feed it with press(kind)/release(kind); other kinds count as other keys.
     """
 
-    def __init__(self, hold_ms, on_start, on_stop, needs=("ctrl", "shift"), on_arm=None, on_disarm=None):
+    def __init__(self, hold_ms, on_start, on_stop, needs=("ctrl", "shift"), on_arm=None, on_disarm=None, extra=""):
         self.hold_s = max(0, hold_ms) / 1000.0
         self.on_start, self.on_stop = on_start, on_stop
         self.on_arm, self.on_disarm = on_arm or (lambda: None), on_disarm or (lambda: None)
         self.needs = set(needs)
         self.down = set()
+        self.extra, self.extra_down, self.with_extra = extra, False, False
         self.others = 0
         self.tainted = False  # another key was involved: ignore until everything is released
         self.active = False
@@ -935,12 +946,22 @@ class HoldHotkey:
                 return
             self.timer = None
             self.active = True
+            self.with_extra = self.extra_down
         self.on_start()
+
+    def set_extra(self, extra):
+        """Not while keys are down: a key must be let go as what it was pressed."""
+        with self.lock:
+            if not (self.down or self.others or self.extra_down):
+                self.extra = extra
 
     def press(self, kind):
         call = None
         with self.lock:
-            if kind not in self.needs:
+            if kind == self.extra:
+                self.extra_down = True
+                self.with_extra = self.with_extra or self.active
+            elif kind not in self.needs:
                 self.others += 1
                 self.tainted = True
                 if self._cancel_timer():
@@ -958,7 +979,9 @@ class HoldHotkey:
     def release(self, kind):
         call = None
         with self.lock:
-            if kind in self.needs:
+            if kind == self.extra:
+                self.extra_down = False
+            elif kind in self.needs:
                 self.down.discard(kind)
             else:
                 self.others = max(0, self.others - 1)

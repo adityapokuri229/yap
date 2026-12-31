@@ -2,6 +2,12 @@
 
 yap updates itself, so you don't have to do anything to get a new version. The newest version is at the top.
 
+## 0.3.6 (2026-12-31)
+
+- New switch, **Tidy up with Alt**: `Ctrl + Shift` types your words as you said them, and `Ctrl + Shift + Alt` tidies them up. You
+  can add Alt at any moment while you talk. On a Mac it's the left or right Option key. If your shortcut is `Ctrl + Alt`, the extra
+  key is Shift.
+
 ## 0.3.5 (2026-12-31)
 
 - Windows and macOS: `Ctrl + Shift` works right after you paste your key. Before, yap only listened once its first window was closed,

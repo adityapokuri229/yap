@@ -284,6 +284,46 @@ def test_hotkey():
     assert log == ["arm", "disarm"], log
 
 
+def test_hotkey_with_extra_key():
+    log = []
+    hk = core.HoldHotkey(30, lambda: log.append("start"), lambda: log.append(hk.with_extra), extra="alt")
+
+    def dictate(*steps):
+        log.clear()
+        for step in steps:
+            (hk.release if step[0] == "-" else hk.press)(step.strip("-")) if step else time.sleep(0.08)
+        return log
+    assert dictate("ctrl", "shift", "", "-shift", "-ctrl") == ["start", False]
+    assert dictate("alt", "ctrl", "shift", "", "-shift", "-ctrl", "-alt") == ["start", True], "Alt first"
+    assert dictate("ctrl", "shift", "", "alt", "", "-alt", "", "-shift", "-ctrl") == ["start", True], "Alt while talking"
+    assert dictate("ctrl", "shift", "", "-shift", "-ctrl") == ["start", False], "only for that one"
+    assert dictate("ctrl", "shift", "alt", "other", "", "-other", "-alt", "-shift", "-ctrl") == [], "Ctrl+Shift+Alt+T"
+    hk.press("alt"), hk.set_extra(""), hk.release("alt")
+    assert hk.extra == "alt", "not while it's held"
+    hk.set_extra("")
+    assert dictate("ctrl", "shift", "alt", "", "-alt", "-shift", "-ctrl") == [], "off: it's a shortcut again"
+    assert dictate("ctrl", "shift", "", "-shift", "-ctrl") == ["start", False]
+    assert core.tidy_key({}) == "" and core.tidy_key({"tidy_key": True, "hotkey": "ctrl+shift"}) == "alt"
+    assert core.tidy_key({"tidy_key": True, "hotkey": "ctrl+alt"}) == "shift"
+
+
+def test_tidy_always_or_with_alt():
+    import yap_settings
+
+    core.CONFIG_PATH = os.path.join(tempfile.mkdtemp(), "config.json")
+    settings = yap_settings.Settings()
+
+    def switches():
+        return settings.state()["tidy"], settings.state()["alt"]
+    assert switches() == (True, False)
+    settings.set("alt", True)
+    assert switches() == (False, True)
+    settings.set("tidy", True)
+    assert switches() == (True, False)
+    settings.set("tidy", False)
+    assert switches() == (False, False)
+
+
 def test_history():
     core.HISTORY_PATH = os.path.join(tempfile.mkdtemp(), "history.jsonl")
     core.add_history("one")

@@ -22,7 +22,7 @@ flowchart TD
     turbo -- "slow, failed or limit used up" --> large["Groq whisper-large-v3"]
     large -- "slow, failed or limit used up" --> local["Parakeet Unified English<br>on this computer (Linux, optional)"]
 
-    turbo --> tidy["Tidy up with Qwen 3.8 27B<br>only if there is something to fix"]
+    turbo --> tidy["Tidy up with Qwen 3.8 27B<br>only if it is on (or Alt was held)<br>and there is something to fix"]
     large --> tidy
     local --> text
     tidy --> names["Your own spellings (Names)"]
@@ -158,7 +158,7 @@ Older setups with `whisper-cli` and a `model_path` still work as a last resort.
 
 The **Groq** switch (Linux) sets `force_local`. From then on yap never contacts Groq. Somebody still has to listen, so **Work
 without internet** switches itself on, downloads its model if needed, and stays on until Groq is back. Your key stays in the
-settings file. **Tidy up** and **Casual speech** are locked without Groq, because the models behind them run there.
+settings file. **Tidy up**, **Tidy up with Alt** and **Casual speech** are locked without Groq, because the models behind them run there.
 
 ## Privacy
 

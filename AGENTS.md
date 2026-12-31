@@ -11,7 +11,7 @@ If you are here to change the code instead, read [CONTRIBUTING.md](CONTRIBUTING.
 
 - Hold `Ctrl + Shift` (for 150 ms, with no other key) → talk → let go → the text is **typed into the focused field**. `Esc` while
   holding cancels. The clipboard is untouched unless **Copy to clipboard** is on.
-- The window has one page. **Tidy up**, **Casual speech**, **Copy to clipboard** and **Return to where you started** (GNOME only);
+- The window has one page. **Tidy up** (always) or **Tidy up with Alt** (only while Alt is held too), **Casual speech**, **Copy to clipboard** and **Return to where you started** (GNOME only);
   **Groq** (with a switch on Linux) and **Work without internet** (Linux); **Shortcut** (Linux) and **Names**. Rest the pointer on
   a switch's row for half a second to see what it does. History is at the top right. Every change is saved right away.
 - Who turns the voice into text, in this order:
@@ -127,7 +127,8 @@ All keys:
 | `force_local` | `false` | `true`: Groq is switched off (Linux). Set `local_voice` too. |
 | `local_voice` | `false` | **Work without internet**: use the model on this computer (Linux). Needs the download. |
 | `return_to_field` | `false` | **Return to where you started** (GNOME). Switch it in the window, which also installs the extension. |
-| `use_llm` | `true` | **Tidy up**: clean-up on or off (needs Groq). |
+| `use_llm` | `true` | **Tidy up**: clean-up for every dictation (needs Groq). |
+| `tidy_key` | `false` | **Tidy up with Alt**: clean-up only for dictations with Alt held too (Shift, if the shortcut is `Ctrl + Alt`). Set `use_llm` to `false` with it. |
 | `intent_correction` | `true` | `false`: light clean-up only, which just removes fillers and repeats. |
 | `whisper_prompt` | `""` | **Casual speech**: a short example of how the user talks (step 4). |
 | `dictionary` | `[]` | **Names**: `[{"word": "Groq", "sounds": "grok, grock"}]`, the right spelling and what is often heard instead. |

@@ -22,6 +22,7 @@ SIZE = (440, 600)
 KEYS_URL = "https://console.groq.com/keys"
 ABOUT = {  # what each switch does, shown while the pointer rests on its row
     "tidy": "Removes um and uh, fixes slips (\"7, no, 8\" becomes 8) and turns spoken lists into real ones.",
+    "alt": "Hold it as well while you talk, and only that dictation is tidied up. Without it, your words are typed as you said them.",
     "casual": "Keeps slang and Hinglish the way you say it.",
     "clipboard": "Copies every dictation too, as well as typing it.",
     "back": "Switch tabs or windows while you talk: the text still goes to the field you started in.",
@@ -47,6 +48,7 @@ class Settings:
             "groq": bool(core.groq_key(c)),
             "has_key": bool(c.get("groq_api_key", "").strip()),
             "tidy": bool(c.get("use_llm")),
+            "alt": bool(c.get("tidy_key")) and not c.get("use_llm"),
             "casual": bool(c.get("whisper_prompt", "").strip()),
             "clipboard": bool(c.get("copy_to_clipboard")),
             "history": bool(c.get("keep_history", True)),
@@ -72,7 +74,11 @@ class Settings:
             elif name == "tidy":
                 c["use_llm"] = value
                 if value:
-                    c["intent_correction"] = True
+                    c["intent_correction"], c["tidy_key"] = True, False
+            elif name == "alt":  # instead of "always": both on would leave nothing for the key to do
+                c["tidy_key"] = value
+                if value:
+                    c["intent_correction"], c["use_llm"] = True, False
             elif name == "casual":
                 self.hint = c.get("whisper_prompt", "") or self.hint
                 c["whisper_prompt"] = (self.hint or core.CASUAL_HINT) if value else ""
@@ -145,7 +151,8 @@ def page_html() -> str:
             return html.escape(ABOUT[name])
         return " ".join(read("icons", f"yap-{name}.svg").decode().replace("#ffffff", "currentColor").split())
 
-    page = re.sub(r"\{\{(icon|about):(\w+)\}\}", fill, read("settings.html").decode())
+    alt = "Option" if sys.platform == "darwin" else "Alt"
+    page = re.sub(r"\{\{(icon|about):(\w+)\}\}", fill, read("settings.html").decode().replace("{{alt}}", alt))
     return page.replace("__INTER__", "data:font/ttf;base64," + base64.b64encode(read("inter.ttf")).decode())
 
 
@@ -180,7 +187,7 @@ def run_settings(test=False) -> bool:
             closing.start()
 
     api = TestApi() if test else Api()
-    width, height = SIZE[0], 520  # fewer rows than on Linux
+    width, height = SIZE[0], 567  # fewer rows than on Linux
     try:
         height = min(height, int(webview.screens[0].height * 0.85))
     except Exception:  # noqa: BLE001 (screen info unavailable: keep the default size)

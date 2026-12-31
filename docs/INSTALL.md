@@ -202,7 +202,8 @@ journalctl --user -u yap -f
 | **You're offline** | Check your connection. On Linux, switch on **Work without internet**. |
 | **Voice model downloading** (Linux) | Groq is off and the model isn't complete yet. Open yap to see how far it is. |
 | Text is recorded but nothing is typed (Linux) | Run `systemctl --user enable --now ydotoold`, and check that ydotool is version 1.0 or newer. |
-| Names are spelled wrong | Switch on **Tidy up** and add them under **Names**. |
+| The text is changed, but you want it word for word | Switch off **Tidy up**. With **Tidy up with Alt** you choose each time: `Ctrl + Shift` types what you said, `Ctrl + Shift + Alt` tidies it up. |
+| Names are spelled wrong | Switch on **Tidy up** or **Tidy up with Alt**, and add them under **Names**. |
 | Slang or Hinglish comes out wrong | Switch on **Casual speech**. |
 
 ## Uninstall

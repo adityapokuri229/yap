@@ -294,7 +294,6 @@ class App:
             threading.Thread(target=mic.close, daemon=True).start()
 
     def on_start(self):
-        core.reload_config(CFG)  # cheap: one stat() call
         core.warm_connections(CFG)
         mic, self.early = self.early or Mic(), None
         upload = core.Upload(CFG)
@@ -310,7 +309,8 @@ class App:
         dictation, self.current = self.current, None
         if dictation:
             self.unfinished += 1
-            threading.Thread(target=self._finish, args=dictation, daemon=True).start()
+            cfg = {**CFG, "use_llm": CFG.get("use_llm") or self.hotkey.with_extra}
+            threading.Thread(target=self._finish, args=(*dictation, cfg), daemon=True).start()
 
     def cancel(self):
         """Esc while holding the keys."""
@@ -321,7 +321,7 @@ class App:
 
     # ---- after letting go
 
-    def _finish(self, mic, upload):
+    def _finish(self, mic, upload, cfg):
         try:
             if not mic.cancelled:
                 self._ui(self.pill.hide)
@@ -331,7 +331,7 @@ class App:
                 return
             if mic.error:
                 raise mic.error
-            text = core.transcribe(pcm, CFG, upload=upload)
+            text = core.transcribe(pcm, cfg, upload=upload)
             if text:
                 if CFG.get("keep_history", True):
                     core.add_history(text)
@@ -387,8 +387,11 @@ class App:
     def start_hotkey_listener(self):
         ctrl_keys = {keyboard.Key.ctrl, keyboard.Key.ctrl_l, keyboard.Key.ctrl_r}
         shift_keys = {keyboard.Key.shift, keyboard.Key.shift_l, keyboard.Key.shift_r}
-        hotkey = core.HoldHotkey(CFG["hotkey_hold_ms"], self.on_start, self.on_stop,
-                                 on_arm=self.on_arm, on_disarm=self.on_disarm)
+        alt_keys = {keyboard.Key.alt, keyboard.Key.alt_l}
+        if sys.platform == "darwin":  # on Windows the right one is AltGr, which also reports Ctrl
+            alt_keys.add(keyboard.Key.alt_r)
+        hotkey = self.hotkey = core.HoldHotkey(CFG["hotkey_hold_ms"], self.on_start, self.on_stop,
+                                               on_arm=self.on_arm, on_disarm=self.on_disarm)
         held = self.held
 
         def kind(key):
@@ -396,7 +399,7 @@ class App:
                 return "ctrl"
             if key in shift_keys:
                 return "shift"
-            return "other"
+            return "alt" if key in alt_keys else "other"
 
         def name(key):
             """The key itself, not what it writes: "A" becomes "a" if Shift is let go first. None: not a real key."""
@@ -411,6 +414,9 @@ class App:
             held.add(key)
             if key == keyboard.Key.esc:
                 self.cancel()
+            if kind(key) != "other":
+                core.reload_config(CFG)  # cheap: one stat() call
+                hotkey.set_extra("alt" if CFG.get("tidy_key") else "")
             hotkey.press(kind(key))
 
         def on_release(key):

@@ -73,6 +73,7 @@ class Dictation:
         self.waiting = not mic.frames  # no sound from the mic yet
         self.cancelled = False
         self.loudest = 0.0
+        self.tidy = False  # Alt was held too
         self.finished = threading.Event()
 
 
@@ -185,6 +186,7 @@ class App:
         d = self.current
         if d and d.recording:
             d.recording = False
+            d.tidy = self.hotkey.with_extra
             self.pill.show("work")
             threading.Thread(target=self._finish, args=(d,), daemon=True).start()
 
@@ -209,7 +211,7 @@ class App:
             pcm = d.mic.finish()
             if not core.groq_key(CFG) and CFG.get("local_voice") and not yap_local.installed():
                 raise core.TranscriptionError(f"Voice model downloading, {yap_local.progress()['percent']}%")
-            text = core.transcribe(pcm, CFG, self._backup(d, pcm), offline=bool(d.phrases), upload=d.upload)
+            text = core.transcribe(pcm, {**CFG, "use_llm": CFG.get("use_llm") or d.tidy}, self._backup(d, pcm), offline=bool(d.phrases), upload=d.upload)
             if not text:
                 long_enough = len(pcm) > core.BYTES_PER_SEC * 0.6
                 self._show_if_newest(d, "note", "Didn't catch that" if long_enough else "", 1.3)
@@ -333,8 +335,9 @@ class App:
 
     def _make_hotkey(self):
         needs = core.HOTKEYS.get(CFG.get("hotkey"), core.HOTKEYS["ctrl+shift"])
-        return core.HoldHotkey(CFG["hotkey_hold_ms"], self.on_start, self.on_stop, needs,
-                               self.on_arm, self.on_disarm)
+        self.hotkey = core.HoldHotkey(CFG["hotkey_hold_ms"], self.on_start, self.on_stop, needs,
+                                      self.on_arm, self.on_disarm, core.tidy_key(CFG))
+        return self.hotkey
 
     def watch_keys(self):
         name, hotkey = CFG.get("hotkey"), self._make_hotkey()
@@ -351,6 +354,7 @@ class App:
                 self._reload()
                 if CFG.get("hotkey") != name and not hotkey.down:
                     name, hotkey = CFG.get("hotkey"), self._make_hotkey()
+                hotkey.set_extra(core.tidy_key(CFG))
                 last_scan = time.monotonic()
             r, _, _ = select.select(list(fd_map), [], [], 2)
             for fd in r:

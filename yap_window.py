@@ -25,7 +25,7 @@ import yap_local  # noqa: E402
 import yap_pill  # noqa: E402
 from yap_settings import ABOUT, KEYS_URL, SIZE, UI, Settings  # noqa: E402
 
-NEED_GROQ = ("tidy", "casual")  # both work with models that only Groq runs
+NEED_GROQ = ("tidy", "alt", "casual")  # they work with models that only Groq runs
 KEY_NAMES = {"ctrl": "Ctrl", "shift": "Shift", "alt": "Alt", "super": "Super", "rctrl": "Right Ctrl"}
 PAGE_SIZE = 40  # history entries drawn at once
 FIRST_ENTRIES = 8  # drawn before the page appears: laying out all of them would freeze the fade
@@ -237,11 +237,12 @@ class YapWindow(Gtk.Window):
         self.settings, self.on_change = Settings(), on_change
         self.state = self.settings.state()
         self.rows = {}  # name -> (switch, status label)
+        self.titles = {}  # name -> title label
         self.loading = False  # switches are being set from the config, not by the user
         self.download_timer = 0
 
         area = (display.get_primary_monitor() or display.get_monitor(0)).get_workarea()
-        self.set_default_size(SIZE[0], min(SIZE[1], int(area.height * 0.9)) if area.height else SIZE[1])
+        self.set_default_size(SIZE[0], min(SIZE[1] + 40, int(area.height * 0.9)) if area.height else SIZE[1] + 40)
         self.set_size_request(380, 420)
         self.set_position(Gtk.WindowPosition.CENTER)
         self.set_icon_from_file(os.path.join(UI, "icon.png"))
@@ -338,8 +339,9 @@ class YapWindow(Gtk.Window):
             self.rows["offline"][0].set_sensitive(s["groq"] or not s["offline"])
         keys = core.HOTKEYS[s["hotkey"]]
         self.try_it.placeholder.set_text(f"Hold {' + '.join(KEY_NAMES[k] for k in keys)} and talk")
+        self.titles["alt"].set_text(f"Tidy up with {'Shift' if 'alt' in keys else 'Alt'}")
         self.values["shortcut"].set_text(" + ".join(KEY_NAMES[k] for k in keys))
-        self.values["names"].set_text("Needs Tidy up" if not (s["groq"] and s["tidy"]) else str(len(s["words"])) if s["words"] else "None yet")
+        self.values["names"].set_text("Needs Tidy up" if not (s["groq"] and (s["tidy"] or s["alt"])) else str(len(s["words"])) if s["words"] else "None yet")
         self.values["groq"].set_text("Connected" if s["groq"] else "Off" if s["has_key"] else "Not connected")
         for name, tick in self.ticks.items():
             tick.set_opacity(name == s["hotkey"])
@@ -360,7 +362,7 @@ class YapWindow(Gtk.Window):
         status = label("", "about", wrap=True)  # only while there is something to say
         status.set_no_show_all(True)
         self.rows[name] = (switch, status)
-        name_label = label(title, "title")
+        name_label = self.titles[name] = label(title, "title")
         texts = box(name_label, status, spacing=1)
         texts.set_hexpand(True)
         texts.set_valign(Gtk.Align.CENTER)
@@ -484,6 +486,7 @@ class YapWindow(Gtk.Window):
         self.try_it = TryIt()
         self.values = {}
         text = [self._switch_row("tidy", "Tidy up", ABOUT["tidy"])[0],
+                self._switch_row("alt", "Tidy up with Alt", ABOUT["alt"])[0],
                 self._switch_row("casual", "Casual speech", ABOUT["casual"])[0],
                 self._switch_row("clipboard", "Copy to clipboard", ABOUT["clipboard"])[0]]
         import yap_shell

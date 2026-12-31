@@ -178,6 +178,24 @@ def test_first_start_listens_while_the_window_is_open():
         yap.CFG["groq_api_key"] = key
 
 
+def test_alt_tidies_up_only_that_dictation():
+    asked, transcribe = [], core.transcribe
+    core.transcribe = lambda pcm, cfg, **_k: asked.append(cfg["use_llm"]) or ""
+    yap.CFG["tidy_key"] = True
+    try:
+        hold(0.1)
+        hold(0.1, "alt_l")  # pressed while talking
+        Listener.press("alt_l")
+        hold(0.1)
+        Listener.release("alt_l")
+        hold(0.1)
+        assert asked == [False, True, True, False]
+    finally:
+        core.transcribe, yap.CFG["tidy_key"] = transcribe, False
+    hold(0.0, "alt_l")
+    assert not typed and not pill, "switched off, it's a shortcut like any other"
+
+
 def test_bluetooth_headsets_wait_for_the_real_start():
     Stream.name = "AirPods Pro"
     hold(0.0, "t")

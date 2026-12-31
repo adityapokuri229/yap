@@ -17,9 +17,9 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 keys, lines = Controller(), []
 
 
-def dictate(why):
+def dictate(why, *more):
     before = len(lines)
-    with keys.pressed(Key.ctrl_l, Key.shift_l):
+    with keys.pressed(*more, Key.ctrl_l, Key.shift_l):
         time.sleep(1)
     for _ in range(50):
         if any("microphone" in x.lower() or "skipped" in x for x in lines[before:]):
@@ -54,5 +54,9 @@ try:
     keys.release(Key.ctrl_l)
     keys.release("c")
     dictate("and after Ctrl+C")
+    with open(config, "w", encoding="utf-8") as f:
+        json.dump({**settings, "groq_api_key": "gsk_test", "use_llm": False, "tidy_key": True}, f)
+    dictate("and with Alt, once that is switched on", Key.alt_l)
+    dictate("and without Alt again")
 finally:
     subprocess.run(["taskkill", "/F", "/T", "/PID", str(app.pid)], capture_output=True)
