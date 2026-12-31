@@ -310,10 +310,17 @@ def test_hotkey_with_extra_key():
     log = []
     hk = core.HoldHotkey(30, lambda: log.append("start"), lambda: log.append(hk.with_extra), extra="alt")
 
+    def wait():
+        time.sleep(0.08)
+        end = time.monotonic() + 3
+        while hk.timer and time.monotonic() < end:  # a busy computer runs the timer late
+            time.sleep(0.02)
+        time.sleep(0.02)
+
     def dictate(*steps):
         log.clear()
         for step in steps:
-            (hk.release if step[0] == "-" else hk.press)(step.strip("-")) if step else time.sleep(0.08)
+            (hk.release if step[0] == "-" else hk.press)(step.strip("-")) if step else wait()
         return log
     assert dictate("ctrl", "shift", "", "-shift", "-ctrl") == ["start", False]
     assert dictate("alt", "ctrl", "shift", "", "-shift", "-ctrl", "-alt") == ["start", True], "Alt first"
