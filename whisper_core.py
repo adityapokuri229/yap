@@ -27,7 +27,7 @@ class _LazyNumpy:
 
 np = _LazyNumpy()
 
-__version__ = "0.3.4"
+__version__ = "0.3.5"
 
 CONFIG_PATH = os.path.expanduser("~/.config/yap/config.json")
 HISTORY_PATH = os.path.expanduser("~/.config/yap/history.jsonl")
@@ -77,9 +77,8 @@ MIN_DURATION_S = 0.25
 TAIL_S = 0.3  # keep recording this long after the hotkey is released
 PADDING = b"\0\0" * (SAMPLE_RATE // 2)  # 0.5 s of silence at the end; Whisper drops words at an abrupt end
 SILENCE_RMS = 120  # louder than this counts as sound, whatever it is
-WHISPER_RMS = 3  # from here on only a voice counts (see `voiced_frames`), for a soft voice or a low microphone level
 FRAME_BYTES = 640  # 20 ms at 16 kHz mono s16
-MIN_SPEECH_S = 0.2  # sustained sound needed; a mic-wake click or key tap lasts only a few frames
+THANKS_S = 0.45  # nobody says "thank you" faster than this
 HALLUCINATIONS = {"thank you", "thank you very much", "thanks for watching", "you"}
 
 
@@ -176,6 +175,9 @@ def single_instance(port: int = 47219) -> bool:
     try:
         s.bind(("127.0.0.1", port))
         s.listen(1)
+    except PermissionError:  # Windows keeps this port for itself (Hyper-V does that): nothing says that yap is running
+        s.close()
+        return True
     except OSError:
         s.close()
         return False
@@ -442,7 +444,6 @@ class Upload:
         self.cond = threading.Condition()
         self.thread = self.conn = self.skipped = self.error = self.text = None
         self.ended = self.cancelled = False
-        self.peak = 0.0
         self.model = next(iter(_free_models(self.key)), None)
 
     def feed(self, frame: bytes, _level=0.0):
@@ -479,13 +480,8 @@ class Upload:
             except OSError:
                 pass
 
-    def _boost(self, pcm: bytes) -> bytes:
-        """boost_quiet() for a recording that isn't over: go by the loudest sound so far."""
-        x = np.frombuffer(pcm, dtype=np.int16).astype(np.float32)
-        self.peak = max(self.peak, float(np.percentile(np.abs(x), 99.9)) if x.size else 0.0)
-        return _turn_up(pcm, x, self.peak)
-
     def _run(self):
+        boost = Booster()
         try:
             with self.cond:
                 while not should_transcribe(bytes(self.pcm[-self.START_BYTES:])):
@@ -507,8 +503,8 @@ class Upload:
                         raise OfflineError("cancelled")
                     part, last = bytes(self.pcm[at:]), self.ended
                 at += len(part)
-                if part:
-                    GROQ.send_part(conn, self._boost(part))
+                if part:  # an empty one would end the request
+                    GROQ.send_part(conn, boost(part))
                 if last:
                     break
             GROQ.send_part(conn, PADDING + after)
@@ -628,47 +624,11 @@ def speech_threshold(levels) -> float:
     return max(SILENCE_RMS, min(4 * floor, 1200))  # capped, so non-stop loud speech still counts
 
 
-def voice_band(pcm: bytes):
-    """Only 100 to 1000 Hz, where voices are strongest: without the rumble and most of the hiss of a laptop's mic."""
-    x = np.frombuffer(pcm, dtype=np.int16).astype(np.float32)
-    f = np.fft.rfft(x, len(x) + SAMPLE_RATE // 10)
-    hz = np.fft.rfftfreq(len(x) + SAMPLE_RATE // 10, 1 / SAMPLE_RATE)
-    return np.fft.irfft(f * np.clip((hz - 100) / 20, 0, 1) * np.clip((1200 - hz) / 400, 0, 1))[:len(x)].astype(np.float32)
-
-
-def voiced_frames(pcm: bytes) -> int:
-    """How many 20 ms frames hold a voice, however soft? Vowels repeat 70 to 400 times a second, for 80 ms or more.
-    Clicks, typing and hiss don't, and the hum of a fan never gets louder than itself."""
-    step, size = FRAME_BYTES // 2, 640  # look at 40 ms around each frame
-    x = voice_band(pcm)
-    n = len(x) // step
-    if len(x) < size:
-        return 0
-    levels = np.sqrt((x[:n * step].reshape(n, step) ** 2).mean(axis=1))
-    # The quietest moments are the background. Not more than those: a short clip can be all voice.
-    frames = np.flatnonzero(levels > max(WHISPER_RMS, 2 * float(np.percentile(levels, 5))))
-    if not len(frames):
-        return 0
-    w = x[np.clip(frames * step - (size - step) // 2, 0, len(x) - size)[:, None] + np.arange(size)]
-    w = w - w.mean(axis=1, keepdims=True)
-    r = np.fft.irfft(np.abs(np.fft.rfft(w, 2 * size)) ** 2)[:, :SAMPLE_RATE // 70]
-    r = r / np.maximum(r[:, :1], 1e-6) * (size / (size - np.arange(r.shape[1])))
-    first, rows = SAMPLE_RATE // 400, np.arange(len(r))
-    best = r[:, first:].argmax(axis=1) + first
-    peak = r[rows, best]
-    dip = np.minimum.accumulate(r, axis=1)[rows, best]  # a slow thump never dips before its "peak"
-    found = frames[(peak > 0.6) & (peak - dip > 0.5)]
-    runs = np.split(found, np.flatnonzero(np.diff(found) > 1) + 1)
-    return sum(len(run) for run in runs if len(run) >= 4)
-
-
 def speech_seconds(pcm: bytes) -> float:
-    levels = frame_levels(pcm)
-    limit = speech_threshold(levels)
-    frames = int((levels > limit).sum())
-    if frames * FRAME_BYTES < BYTES_PER_SEC * MIN_SPEECH_S:
-        frames = max(frames, voiced_frames(pcm))
-    return frames * FRAME_BYTES / BYTES_PER_SEC
+    """How long somebody talks in this recording, however softly."""
+    import yap_voice
+
+    return sum(b - a for a, b in yap_voice.speech(boost_quiet(pcm))) / SAMPLE_RATE
 
 
 def loudness(pcm: bytes) -> str:
@@ -693,8 +653,10 @@ def strip_leading_click(pcm: bytes) -> bytes:
 
 
 def should_transcribe(pcm: bytes) -> bool:
-    """Reject accidental taps, clicks and silence (prevents Whisper hallucinations)."""
-    return len(pcm) >= BYTES_PER_SEC * MIN_DURATION_S and speech_seconds(pcm) >= MIN_SPEECH_S
+    """Reject accidental taps, noises and silence: models make up words for them."""
+    import yap_voice
+
+    return len(pcm) >= BYTES_PER_SEC * MIN_DURATION_S and yap_voice.anyone(boost_quiet(pcm))
 
 
 def _words(s: str) -> list:
@@ -719,11 +681,10 @@ def echoes_prompt(text: str, prompt: str) -> bool:
 
 
 def filter_text(text: str, pcm: bytes) -> str:
-    """Drop empty output and common Whisper hallucinations on quiet/short clips."""
+    """Drop empty output, and what Whisper likes to write for a cough or a breath."""
     if not text or not any(c.isalnum() for c in text):
         return ""
-    quiet_or_short = rms(pcm) < 800 or len(pcm) < BYTES_PER_SEC * 1.8
-    if quiet_or_short and text.lower().strip(".!? ") in HALLUCINATIONS:
+    if text.lower().strip(".!? ") in HALLUCINATIONS and speech_seconds(pcm) < THANKS_S:
         return ""
     return text
 
@@ -761,6 +722,18 @@ def boost_quiet(pcm: bytes) -> bytes:
     """Turn up a quiet recording, so a soft voice or a low mic level is still understood."""
     x = np.frombuffer(pcm, dtype=np.int16).astype(np.float32)
     return _turn_up(pcm, x, float(np.percentile(np.abs(x), 99.9)) if x.size else 0.0)
+
+
+class Booster:
+    """boost_quiet() for a recording that isn't over: go by the loudest sound so far."""
+
+    def __init__(self):
+        self.peak = 0.0
+
+    def __call__(self, pcm: bytes) -> bytes:
+        x = np.frombuffer(pcm, dtype=np.int16).astype(np.float32)
+        self.peak = max(self.peak, float(np.percentile(np.abs(x), 99.9)) if x.size else 0.0)
+        return _turn_up(pcm, x, self.peak)
 
 
 def _turn_up(pcm: bytes, x, peak: float) -> bytes:
@@ -821,7 +794,7 @@ def transcribe(pcm: bytes, cfg: dict, backup=None, offline=False, upload=None) -
     recorded, pcm = len(pcm), strip_leading_click(pcm)
     secs = len(pcm) / BYTES_PER_SEC
     if not should_transcribe(pcm):
-        log(f"skipped: {secs:.1f}s, {speech_seconds(pcm):.2f}s of sound (too short or silent), {loudness(pcm)}")
+        log(f"skipped: {secs:.1f}s, {speech_seconds(pcm):.2f}s of speech (too short, or nobody talked), {loudness(pcm)}")
         return ""
     t0 = time.monotonic()
     key, prompt = groq_key(cfg), full_prompt(cfg)

@@ -16,11 +16,11 @@ flowchart TD
     warm --> stream["Send the voice<br>while you are still talking"]
     stream --> release["Keys released"]
 
-    release --> speech{"Any speech in it?"}
+    release --> speech{"Is anyone talking in it?"}
     speech -- no --> nothing["Nothing is typed"]
     speech -- yes --> turbo["Groq whisper-large-v3-turbo"]
     turbo -- "slow, failed or limit used up" --> large["Groq whisper-large-v3"]
-    large -- "slow, failed or limit used up" --> local["Parakeet TDT v2<br>on this computer (Linux, optional)"]
+    large -- "slow, failed or limit used up" --> local["Parakeet Unified English<br>on this computer (Linux, optional)"]
 
     turbo --> tidy["Tidy up with Qwen 3.8 27B<br>only if there is something to fix"]
     large --> tidy
@@ -64,15 +64,38 @@ A dictation should always end in text or in a clear reason on the pill.
   second Whisper model. It remembers when a used-up model is free again and does not ask it before that.
 - **No internet.** The model on your computer takes over, if you switched it on.
 - **Clean-up fails.** The text is typed as it was heard.
-- **Whisper makes things up.** Whisper can write words that nobody said when it hears silence. yap never sends silence (it looks for
-  a voice, not for loudness, so soft speech still counts: `voiced_frames`), and it
-  drops text that only repeats the style hint.
+- **Whisper makes things up.** Whisper can write words that nobody said when it hears silence or noise. A small voice detector
+  (next section) keeps recordings without a voice away from it. yap also drops text that only repeats the
+  style hint, and a "Thank you" for a sound too short to be one.
+
+## Is anyone talking?
+
+Loudness can't tell a voice from a keyboard, so yap asks [Silero VAD](https://github.com/snakers4/silero-vad), a small trained
+network that gives the chance of speech for every 32 milliseconds. It runs in plain numpy (`yap_voice.py`, with 0.6 MB of weights in
+`ui/voice.npz`), so there is nothing to install and it works the same on every system. A quiet recording is turned up first.
+
+It is used in two places:
+
+- **Before anything is transcribed.** No voice, no request. It stops looking at the first words, so a long dictation doesn't wait.
+- **To find the end of a phrase**, for the voice model on this computer.
+
+Measured against the loudness and pitch rules that yap 0.3.4 had, with public recordings:
+
+| | Rules (0.3.4) | Detector |
+|---|---|---|
+| Household noises taken for speech (typing, coughs, rain, footsteps, engines…) | 210 of 256 | **34 of 256** |
+| Single short words missed ("yeah", "no"), at three voice levels | 25 of 102 | **1 of 102** |
+| Short phrases missed, from normal to very soft voices | 1 of 315 | **0 of 315** |
+
+The detector's limits and the way phrases are joined follow [Hex](https://github.com/anomalyco/hex) (MIT), a
+dictation app that runs on your computer.
 
 ## What runs where
 
 | File | What it does |
 |---|---|
 | `whisper_core.py` | Everything the systems share: settings, silence check, Groq, clean-up, names, history, shortcut timing |
+| `yap_voice.py`, `ui/voice.npz` | The voice detector, on every system |
 | `yap` | The Linux app: watches the keyboard (`evdev`) and runs a dictation from start to end |
 | `yap_audio.py` | Linux microphone, one short `parecord` process for each dictation |
 | `yap_insert.py` | Linux: puts the text into the right field |
@@ -112,14 +135,18 @@ off undoes both.
 
 ## The voice model on this computer
 
-**Work without internet** (Linux) uses Parakeet TDT 0.6B v2, a speech model that runs on the processor through
+**Work without internet** (Linux) uses NVIDIA's Parakeet Unified English 0.6B, a speech model that runs on the processor through
 [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp).
 
 - **It runs in a process of its own.** The model needs about 800 MB of memory. The process starts when it is needed and stops
   after 3 minutes without work, so normally it uses nothing. If it crashes, yap keeps running. With Groq switched off it stays for
   30 minutes, because then it does all the work and loading it takes time.
 - **It works while you talk.** When yap knows at the start that there is no internet, each finished phrase is transcribed at the
-  next pause. Only the last part is left when you let go.
+  next pause. Only the last part is left when you let go. Then the phrases are joined: "I think we should." and "Move it to
+  Monday." become one sentence.
+- **It was measured.** On 370 public recordings it made fewer mistakes than Parakeet TDT v2, which yap used before: 1.9% wrong
+  words instead of 2.5% in read English, 4.9 to 5.8% instead of 5.2 to 6.8% with Indian accents, and 8.8% for both in meetings.
+  Size and speed are the same.
 - **It only knows English, on purpose.** The versions that know more languages guess which one they hear and can't be told.
   "Push the update" came out in Russian.
 - **It is a backup, not a race.** Groq is more accurate and knows many languages, so the model only steps in

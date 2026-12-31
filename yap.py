@@ -220,6 +220,23 @@ class Mic:
         return b"".join(self.frames)
 
 
+def is_down(key) -> bool:
+    """Is this key really held? The system doesn't report every release: not on the lock screen or in administrator windows."""
+    vk = getattr(getattr(key, "value", key), "vk", key)
+    if not isinstance(vk, int):
+        return True
+    try:
+        if sys.platform == "win32":
+            import ctypes
+
+            return bool(ctypes.windll.user32.GetAsyncKeyState(vk) & 0x8000)
+        import Quartz
+
+        return bool(Quartz.CGEventSourceKeyState(Quartz.kCGEventSourceStateCombinedSessionState, vk))
+    except Exception:  # noqa: BLE001 (then trust what was reported)
+        return True
+
+
 class App:
     """Hold the keys -> record -> let go -> transcribe -> type."""
 
@@ -237,6 +254,22 @@ class App:
     def busy(self) -> bool:
         """An update must not restart yap now."""
         return bool(self.current or self.unfinished or (self.window and self.window.poll() is None))
+
+    def begin(self):
+        """Start listening as soon as there is a key, also while the first window is still open: it has a box to try yap.
+
+        Closing that window without a key ends yap.
+        """
+        closed = not self.window or self.window.poll() is not None
+        core.reload_config(CFG)
+        if not core.needs_setup(CFG):
+            ask_for_permissions()
+            self.start_hotkey_listener()
+        elif closed:
+            core.log("yap needs a Groq API key. Open yap again to finish setup.")
+            self.root.destroy()
+        else:
+            self.root.after(300, self.begin)
 
     def open_window(self):
         if not self.window or self.window.poll() is not None:
@@ -325,9 +358,9 @@ class App:
         Returns False if a modifier is still held after the timeout.
         """
         deadline = time.monotonic() + timeout
-        while self.held & self.MODIFIERS and time.monotonic() < deadline:
+        while (stuck := any(is_down(k) for k in self.held & self.MODIFIERS)) and time.monotonic() < deadline:
             time.sleep(0.02)
-        return not self.held & self.MODIFIERS
+        return not stuck
 
     def _copy(self, text: str):
         self.root.clipboard_clear()
@@ -365,15 +398,23 @@ class App:
                 return "shift"
             return "other"
 
+        def name(key):
+            """The key itself, not what it writes: "A" becomes "a" if Shift is let go first. None: not a real key."""
+            return getattr(key, "vk", key)
+
         def on_press(key):
-            if key in held:
-                return  # ignore auto-repeat
+            key = name(key)
+            if key is None or key in held:
+                return  # typed by a program, or auto-repeat
+            for lost in [k for k in held if not is_down(k)]:
+                on_release(lost)
             held.add(key)
             if key == keyboard.Key.esc:
                 self.cancel()
             hotkey.press(kind(key))
 
         def on_release(key):
+            key = name(key)
             if key not in held:
                 return
             held.discard(key)
@@ -402,8 +443,10 @@ def self_test(window: bool) -> int:
     import updater  # noqa: F401
     import webview  # noqa: F401
     import yap_settings
+    import yap_voice
 
     yap_settings.page_html()
+    yap_voice.anyone(bytes(core.BYTES_PER_SEC))
     if window:
         root = tk.Tk()
         WaveformPill(root).message("This is a test")
@@ -440,12 +483,7 @@ if __name__ == "__main__":
         # yap is already running (e.g. opened again from the Start menu or Launchpad): show settings.
         subprocess.run(settings_cmd())
         sys.exit(0)
-    if core.needs_setup(CFG):
-        subprocess.run(settings_cmd())  # separate process: the web view and Tk each want the main thread
-        CFG.update(core.load_config())
-        if core.needs_setup(CFG):
-            sys.exit("yap needs a Groq API key. Open yap again to finish setup.")
-    add_start_menu_shortcut()
+    threading.Thread(target=add_start_menu_shortcut, daemon=True).start()
     if sys.platform == "win32":
         import ctypes
 
@@ -454,8 +492,9 @@ if __name__ == "__main__":
     app = App(root)
     if sys.platform == "darwin":  # clicking the app again in the Dock/Launchpad opens settings
         root.createcommand("::tk::mac::ReopenApplication", lambda *_: app.open_window())
-    ask_for_permissions()
-    app.start_hotkey_listener()
+    if core.needs_setup(CFG):
+        app.open_window()  # separate process: the web view and Tk each want the main thread
+    app.begin()
     import updater
 
     updater.start(is_busy=lambda: app.busy)

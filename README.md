@@ -38,7 +38,7 @@
 <br>
 
 <p align="center">
-  <img src="assets/architecture.webp" width="100%" alt="The keys go down and the microphone opens. While you talk, your voice goes to Whisper v3 turbo on Groq. If that is slow or out of free requests, Whisper large v3 is asked. Without internet or with Groq off, Parakeet TDT v2 on your computer takes over. Qwen 3.8 27B tidies up Groq's text, and it is typed where your cursor is.">
+  <img src="assets/architecture.webp" width="100%" alt="The keys go down and the microphone opens. While you talk, your voice goes to Whisper v3 turbo on Groq. If that is slow or out of free requests, Whisper large v3 is asked. Without internet or with Groq off, Parakeet Unified on your computer takes over. Qwen 3.8 27B tidies up Groq's text, and it is typed where your cursor is.">
 </p>
 
 <p align="center">
@@ -128,7 +128,8 @@ needs Groq. Windows and macOS need Groq too.
 <p align="center">
   <sub>
     Made possible by <a href="https://github.com/openai/whisper">Whisper</a>, <a href="https://groq.com">Groq</a>,
-    <a href="https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2">Parakeet TDT v2</a> (CC BY 4.0),
+    <a href="https://huggingface.co/nvidia/parakeet-unified-en-0.6b">Parakeet Unified</a> (<a href="https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/">NVIDIA Open Model License</a>),
+    <a href="https://github.com/snakers4/silero-vad">Silero VAD</a>, <a href="https://github.com/anomalyco/hex">Hex</a>,
     <a href="https://github.com/handy-computer/transcribe.cpp">transcribe.cpp</a>,
     <a href="https://github.com/rsms/inter">Inter</a> and <a href="https://github.com/lucide-icons/lucide">Lucide</a>.
     yap is <a href="LICENSE">MIT licensed</a>.

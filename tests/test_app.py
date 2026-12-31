@@ -131,6 +131,53 @@ def test_shortcuts_are_left_alone():
     assert hold(0.0, "t") == [] and not typed and not pill
 
 
+class KeyCode:
+    """As in pynput: a letter key is known by what it writes, which changes with Shift."""
+
+    def __init__(self, char, vk):
+        self.char, self.vk = char, vk
+
+
+def test_a_capital_letter_does_not_block_the_shortcut():
+    Listener.press("shift")
+    Listener.press(KeyCode("A", 65))
+    Listener.release("shift")
+    Listener.release(KeyCode("a", 65))  # Shift was let go first
+    hold(0.4)
+    assert typed == ["Hello."]
+
+
+def test_a_lost_release_does_not_block_the_shortcut():
+    before, yap.is_down = yap.is_down, lambda key: key != 76
+    try:
+        Listener.press(KeyCode("l", 76))  # Win+L: the lock screen gets the release
+        hold(0.4)
+    finally:
+        yap.is_down = before
+    assert typed == ["Hello."]
+
+
+def test_first_start_listens_while_the_window_is_open():
+    """The window has a box to try yap, so the shortcut must work as soon as the key is saved."""
+    steps, first = [], yap.App(type("R", (), {"after": lambda _s, _ms, call: steps.append("wait"),
+                                             "destroy": lambda _s: steps.append("quit")})())
+    first.start_hotkey_listener = lambda: steps.append("listen")
+    first.window = type("W", (), {"poll": lambda _s: None})()
+    key = yap.CFG.pop("groq_api_key")
+    try:
+        first.begin()
+        assert steps == ["wait"]
+        yap.CFG["groq_api_key"] = key
+        first.begin()
+        assert steps == ["wait", "listen"]
+        yap.CFG["groq_api_key"] = ""
+        first.window = None
+        first.begin()
+        assert steps[-1] == "quit"
+    finally:
+        yap.CFG["groq_api_key"] = key
+
+
 def test_bluetooth_headsets_wait_for_the_real_start():
     Stream.name = "AirPods Pro"
     hold(0.0, "t")

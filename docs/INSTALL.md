@@ -193,7 +193,7 @@ journalctl --user -u yap -f
 |---|---|
 | Nothing happens when you hold the keys (Linux) | Log out and back in after installing, so that your user is in the `input` group. |
 | Nothing happens when you hold the keys (macOS) | Allow yap under Accessibility and Input Monitoring, then open it again. |
-| Nothing happens when you hold the keys (Windows) | Windows doesn't let normal programs type into a program that runs as administrator. Try another program. |
+| Nothing happens when you hold the keys (Windows) | Up to version 0.3.4: close yap's window first, it only listens after that. Also, Windows doesn't let normal programs type into a program that runs as administrator. Try another program. |
 | **Your microphone is silent or muted** | Check the input device in your system's sound settings. |
 | **No microphone found** (Windows, macOS) | Connect one, or allow the microphone in the privacy settings. |
 | **Didn't catch that** (Linux) | Hold the keys a little longer, or speak louder. |

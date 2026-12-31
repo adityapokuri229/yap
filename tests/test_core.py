@@ -7,6 +7,7 @@ import sys
 import tempfile
 import threading
 import time
+import wave
 
 import numpy as np
 
@@ -15,6 +16,8 @@ import whisper_core as core  # noqa: E402
 import yap_local  # noqa: E402
 
 FRAME = core.FRAME_BYTES // 2
+with wave.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "voice.wav")) as f:
+    VOICE = np.frombuffer(f.readframes(f.getnframes()), np.int16)[2400:-4800].astype(np.float32)
 
 
 def after(seconds, value):
@@ -35,8 +38,19 @@ def quiet(frames):
 
 
 def speech(loud, seconds=3.0):
-    """Sound with short pauses, as in talking."""
-    return b"".join((tone(17, loud) + quiet(8)) * int(seconds * 2))
+    """Somebody talks, with this peak."""
+    x = np.resize(VOICE, int(seconds * 50) * FRAME) * loud / np.percentile(np.abs(VOICE), 99.9)
+    return np.clip(x, -32768, 32767).astype(np.int16).tobytes()
+
+
+def frames(pcm):
+    return [pcm[i:i + core.FRAME_BYTES] for i in range(0, len(pcm), core.FRAME_BYTES)]
+
+
+def alike(a, b):
+    """The same recording, apart from how loud each part is?"""
+    a, b = (np.frombuffer(x, np.int16).astype(float) for x in (a, b))
+    return len(a) == len(b) and np.corrcoef(a, b)[0, 1] > 0.9
 
 
 def test_slow_groq_is_asked_twice():
@@ -149,10 +163,10 @@ def test_voice_is_sent_while_talking():
     calm = b"".join(quiet(25))
     groq = FakeGroq()
     assert dictate(groq, loud) == "Hello."
-    assert [(how, pcm == loud + core.PADDING) for how, pcm, *_ in groq.got] == [("streamed", True)]
+    assert [(how, alike(pcm, loud + core.PADDING)) for how, pcm, *_ in groq.got] == [("streamed", True)]
     assert b'name="prompt"\r\n\r\nNah bro.\r\n' in groq.got[0][2]
     dictate(groq, click + calm + loud)  # the click of a waking microphone is left out here too
-    assert groq.got[-1][:2] == ("streamed", calm + loud + core.PADDING)
+    assert groq.got[-1][0] == "streamed" and alike(groq.got[-1][1], calm + loud + core.PADDING)
     dictate(groq, soft)
     assert groq.got[-1][0] == "streamed" and core.rms(groq.got[-1][1]) > 3 * core.rms(soft)
     dictate(groq, speech(9000, 0.5))  # too short for a head start
@@ -227,28 +241,35 @@ def test_cleanup_only_when_useful():
 
 
 def test_silence_and_quiet_voices():
-    noise = np.random.default_rng(1).normal(0, 20, 16000).astype(np.int16)
-    assert not core.should_transcribe(noise.tobytes())
-    voice = noise.copy()
-    voice[4000:11000] += (210 * np.sin(np.arange(7000) * 0.2)).astype(np.int16)
-    assert core.should_transcribe(voice.tobytes())
-    t, rng = np.arange(24000) / 16000, np.random.default_rng(2)
-    tone = sum(np.sin(2 * np.pi * 140 * k * t) / k for k in range(1, 8)) * (np.sin(2 * np.pi * 3 * t) > 0)  # syllables
-    for level, heard in ((40, True), (2, False)):  # a soft voice or a low mic level, then nothing but hiss
-        assert core.should_transcribe((level * tone + rng.normal(0, 4, t.size)).astype(np.int16).tobytes()) is heard, level
+    t, rng = np.arange(48000) / 16000, np.random.default_rng(2)
+    hiss = rng.normal(0, 4, t.size)
+
+    def heard(sound):
+        return core.should_transcribe((sound + hiss).astype(np.int16).tobytes())
+
+    voice = np.frombuffer(speech(1000), np.int16) / 1000
     rumble = 40 * np.sin(2 * np.pi * 40 * t) * (1 + np.sin(5 * t))
-    talk = 25 * sum(np.sin(2 * np.pi * 140 * k * t) / k for k in range(1, 8)) * (0.55 + 0.45 * np.sin(2 * np.pi * 4 * t))
-    for sound, heard in ((talk + rumble, True), (rumble, False)):  # all voice, no pause around it; then only a rumble
-        assert core.should_transcribe((sound + rng.normal(0, 4, t.size)).astype(np.int16).tobytes()) is heard, heard
-    taps = rng.normal(0, 4, t.size)
-    for at in range(2000, 22000, 4000):
-        taps[at:at + 600] += 100 * np.exp(-np.arange(600) / 90) * np.sin(np.arange(600) * 0.4)
-    assert not core.should_transcribe(taps.astype(np.int16).tobytes()), "typing isn't talking"
+    for level in (9000, 300, 80, 40):
+        assert heard(level * voice), f"a voice at {level}"
+    assert heard(200 * voice + rumble), "a soft voice in a rumble"
+    taps = np.zeros(t.size)
+    for at in range(2000, 46000, 4000):
+        taps[at:at + 600] = 2000 * np.exp(-np.arange(600) / 90) * np.sin(np.arange(600) * 0.4)
+    for name, sound in {"silence": 0 * t, "hiss": rng.normal(0, 300, t.size), "a rumble": rumble, "typing": taps,
+                        "a hum": 500 * np.sin(2 * np.pi * 120 * t), "a beep": 3000 * np.sin(2 * np.pi * 440 * t)}.items():
+        assert not heard(sound), f"{name} isn't talking"
     try:
         core.transcribe(b"\0" * 64000, {"groq_api_key": "x"})
         raise AssertionError("a muted microphone must be reported")
     except core.NoSoundError:
         pass
+
+
+def test_thank_you():
+    """Whisper writes it for a cough. Somebody who says it takes longer."""
+    assert core.filter_text("Thank you.", speech(9000, 1)) == "Thank you."
+    assert core.filter_text("Thank you.", b"".join(quiet(100))) == ""
+    assert core.filter_text("See you.", b"".join(quiet(100))) == "See you."
 
 
 def test_hotkey():
@@ -304,33 +325,84 @@ class FakeEngine:
         return f"[{len(self.heard)}]"
 
 
-def speak(phrases, frames):
-    for f in frames:
+def speak(phrases, parts):
+    for f in parts:
         phrases.feed(f, core.rms(f))
 
 
 def test_phrases():
     engine = FakeEngine()
     phrases = yap_local.Phrases(engine=engine)
-    speak(phrases, quiet(20) + tone(300) + quiet(60))
+    speak(phrases, quiet(20) + frames(speech(9000, 6)) + quiet(60))
     time.sleep(0.2)
-    before = len(engine.heard)
-    assert before >= 1, "a finished phrase is transcribed during the recording"
-    speak(phrases, tone(100))
-    assert phrases.finish().count("[") == 2, "two long phrases stay separate"
+    assert len(engine.heard) == 1, "a finished phrase is transcribed during the recording"
+    speak(phrases, frames(speech(9000, 2)))
+    assert phrases.finish().count("[") == 2, "a long phrase stays separate"
 
     phrases = yap_local.Phrases(engine=FakeEngine())
-    speak(phrases, tone(60) + quiet(60) + tone(60))
+    speak(phrases, frames(speech(300, 1.5)) + quiet(60) + frames(speech(300, 1.5)))
     assert phrases.finish().count("[") == 1, "two short phrases are heard as one"
 
+    engine = FakeEngine()
+    phrases = yap_local.Phrases(engine=engine)
+    speak(phrases, frames(speech(9000, 30)))
+    phrases.finish()
+    assert len(engine.heard) == 2 and sum(engine.heard) == 1500, "nothing is lost where a long phrase is split"
+
     phrases = yap_local.Phrases(engine=FakeEngine())
-    speak(phrases, quiet(100))
+    speak(phrases, quiet(100) + tone(3) + quiet(50))
     assert phrases.finish() == ""
+
+
+def test_phrases_become_sentences():
+    for phrases, whole in (
+        (("I think we should.", "Move it to Monday."), "I think we should move it to Monday."),
+        (("Tell her that the", "Report is ready."), "Tell her that the report is ready."),
+        (("Send it to", "India by Friday."), "Send it to India by Friday."),
+        (("I talked to", "", "NASA about it."), "I talked to NASA about it."),
+        (("That's done.", "Now the next one."), "That's done. Now the next one."),
+        (("I know what it is.", "We can start."), "I know what it is. We can start."),
+        (("Crime is rampant",), "Crime is rampant."),
+        (("See you",), "See you"),
+        ((), ""),
+    ):
+        assert yap_local.join(phrases) == whole, yap_local.join(phrases)
+
+
+def test_a_new_voice_model_replaces_the_old_one():
+    before = {n: getattr(yap_local, n) for n in ("DIR", "LIB", "MODEL", "OLD_MODEL", "PROGRESS", "supported")}
+    popen, started = yap_local.subprocess.Popen, []
+    with tempfile.TemporaryDirectory() as d:
+        try:
+            for name in ("LIB", "MODEL", "OLD_MODEL", "PROGRESS"):
+                setattr(yap_local, name, os.path.join(d, name))
+            yap_local.DIR, yap_local.supported = d, lambda: True
+            os.mkdir(yap_local.LIB)
+            assert not yap_local.installed() and yap_local.progress()["state"] == "none"
+            for path in (os.path.join(yap_local.LIB, "libtranscribe.so"), yap_local.OLD_MODEL):
+                open(path, "w").close()
+            assert yap_local.model() == yap_local.OLD_MODEL and yap_local.progress()["state"] == "ready"
+
+            def fake(args, **_kw):
+                started.append(args)
+                return type("P", (), {"pid": os.getpid()})
+
+            yap_local.subprocess.Popen = fake
+            yap_local.start_download()
+            assert len(started) == 1 and yap_local.installed(), "the old one works while the new one downloads"
+            open(yap_local.MODEL, "w").close()
+            assert yap_local.model() == yap_local.MODEL and yap_local.progress()["state"] == "ready"
+            yap_local.start_download()
+            assert len(started) == 1
+        finally:
+            yap_local.subprocess.Popen = popen
+            for name, value in before.items():
+                setattr(yap_local, name, value)
 
 
 def test_phrases_cancel():
     phrases = yap_local.Phrases(engine=FakeEngine(0.05))
-    speak(phrases, tone(50))
+    speak(phrases, frames(speech(9000, 1)))
     phrases.cancel()
     phrases.thread.join(1)
     assert not phrases.thread.is_alive()

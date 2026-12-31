@@ -18,7 +18,7 @@ If you are here to change the code instead, read [CONTRIBUTING.md](CONTRIBUTING.
   1. **Groq `whisper-large-v3-turbo`** (cloud): fast, many languages, understands Hinglish and mixed speech. The voice is sent
      while the user is still talking.
   2. **Groq `whisper-large-v3`**, when the first one is slow or its free limit is used up. Groq counts each model separately.
-  3. **Parakeet TDT v2 on this computer** (Linux, 500 MB download), if `local_voice` is on. Only when Groq can't answer or is
+  3. **Parakeet Unified English on this computer** (Linux, 500 MB download), if `local_voice` is on. Only when Groq can't answer or is
      switched off. It uses no memory otherwise.
   4. An existing whisper.cpp model (`model_path`), in the same cases, if there is no Parakeet (Linux).
 - **Groq switched off** (`"force_local": true`, Linux): nothing goes to Groq. Then **Work without internet** is on and can't be
@@ -254,6 +254,7 @@ Any text in `llm_prompt` replaces both built-in prompts (`DEFAULT_LLM_PROMPT`, `
 The code is small on purpose; edit it directly. How the parts work together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 - `whisper_core.py`: the shared pipeline (config, silence check, Groq, clean-up, names, history, shortcut timing).
+- `yap_voice.py` (with `ui/voice.npz`): the detector that tells a voice from noise, on every system.
 - `yap`: the Linux app. `yap_audio.py` (microphone), `yap_local.py` (the model on this computer), `yap_insert.py` (where the text
   goes), `yap_shell.py` and `extension/` (GNOME), `yap_pill.py` (the pill).
 - `yap.py`: the Windows and macOS app.

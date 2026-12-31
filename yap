@@ -99,7 +99,7 @@ class App:
         yap_local.ENGINE.idle_exit_s = yap_local.IDLE_EXIT_S * (1 if core.groq_key(CFG) else 10)  # doing all the work
         if not CFG.get("local_voice"):
             threading.Thread(target=yap_local.ENGINE.stop, daemon=True).start()
-        elif not yap_local.installed():  # not downloaded yet, or an update brought a new model
+        else:  # not downloaded yet, or an update brought a new model
             yap_local.start_download()
         return False
 
@@ -166,7 +166,7 @@ class App:
         if d.phrases:
             return d.phrases.finish
         if self._has_offline_model():
-            return lambda: yap_local.ENGINE.run(pcm)
+            return lambda: yap_local.join([yap_local.ENGINE.run(pcm)])
         if self._has_whisper_cpp():
             return lambda: self._whisper_cpp(pcm)
         return None
@@ -458,7 +458,10 @@ def main():
 if __name__ == "__main__":
     if "--self-test" in sys.argv:  # the updater asks a new version whether it starts here
         import updater  # noqa: F401
+        import yap_voice
         import yap_window  # noqa: F401
+
+        yap_voice.anyone(bytes(core.BYTES_PER_SEC))
 
         print(f"yap {core.__version__}")
     else:

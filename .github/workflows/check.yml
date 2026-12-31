@@ -20,6 +20,12 @@ jobs:
           python tests/test_app.py
           python tests/test_update.py
         shell: bash
+      - name: Real keys on a new Windows computer
+        if: runner.os == 'Windows'
+        run: |
+          pip install -r requirements.txt
+          python tests/windows_keys.py
+        shell: bash
       - name: Everything compiles
         if: runner.os == 'Linux'
         run: |

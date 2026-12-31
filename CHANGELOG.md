@@ -2,6 +2,18 @@
 
 yap updates itself, so you don't have to do anything to get a new version. The newest version is at the top.
 
+## 0.3.5 (2026-12-31)
+
+- Windows and macOS: `Ctrl + Shift` works right after you paste your key. Before, yap only listened once its first window was closed,
+  although that window has a box to try it.
+- Windows and macOS: `Ctrl + Shift` no longer stops working after a capital letter, a shortcut or the lock screen.
+- yap now knows a voice when it hears one. A small trained detector replaces the old rules: typing, coughs and rain are taken for
+  speech about six times less often, and short words like "yeah" are hardly ever missed.
+- A real "Thank you." is typed. Before, yap always threw it away, because Whisper likes to write it for noise.
+- Linux: a better offline model, with fewer mistakes and the same size and speed. It downloads by itself if you use
+  **Work without internet**; the old one keeps working until then and is deleted afterwards.
+- Linux, offline: a pause to think no longer leaves a full stop and a capital letter in the middle of a sentence.
+
 ## 0.3.4 (2026-12-31)
 
 - Soft voices, second try: short dictations and laptops with a noisy microphone still got "Didn't catch that". Now yap hears voices
