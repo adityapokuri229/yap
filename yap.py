@@ -40,6 +40,9 @@ class WaveformPill:
     """
 
     BG, INK = "#0f1012", "#f2f2f7"
+    # On a Mac, opening a window makes yap the active app, and the text would go to yap instead of the user's field.
+    # So there the pill stays open and is only made visible.
+    MAC = sys.platform == "darwin"
 
     def __init__(self, root: tk.Tk):
         self.root = root
@@ -55,7 +58,10 @@ class WaveformPill:
         self.visible, self.text, self.hide_timer = False, "", None
         self._reset_bars()
         self._round_corners()
-        self.root.withdraw()
+        if self.MAC:
+            self.root.attributes("-alpha", 0.0)
+        else:
+            self.root.withdraw()
         self._animate()
 
     def _resize(self, width):
@@ -80,6 +86,8 @@ class WaveformPill:
                     window.contentView().setWantsLayer_(True)
                     window.contentView().layer().setCornerRadius_(self.h / 2)
                     window.contentView().layer().setMasksToBounds_(True)
+                    window.setIgnoresMouseEvents_(True)
+                    window.setCollectionBehavior_(1 | 256)  # on every desktop, also over full-screen apps
         except Exception as e:  # noqa: BLE001 (looks only)
             core.log(f"square pill: {e}")
 
@@ -98,7 +106,10 @@ class WaveformPill:
         self.visible = True
         self._resize(round(24 * self.scale) + self.font.measure(text) + round(12 * self.scale) if text else self.w)
         self._draw()
-        self.root.deiconify()
+        if self.MAC:
+            self.root.attributes("-alpha", 1.0)
+        else:
+            self.root.deiconify()
 
     def show(self):
         self._show("")
@@ -110,7 +121,10 @@ class WaveformPill:
 
     def hide(self):
         self.visible = False
-        self.root.withdraw()
+        if self.MAC:
+            self.root.attributes("-alpha", 0.0)
+        else:
+            self.root.withdraw()
 
     def update_level(self, level: float):
         target = max(0.12, min(1.0, level))
@@ -264,12 +278,19 @@ class App:
         core.reload_config(CFG)
         if not core.needs_setup(CFG):
             ask_for_permissions()
-            self.start_hotkey_listener()
+            self.listen_when_allowed()
         elif closed:
             core.log("yap needs a Groq API key. Open yap again to finish setup.")
             self.root.destroy()
         else:
             self.root.after(300, self.begin)
+
+    def listen_when_allowed(self):
+        """macOS: the user may allow yap only now. Start then, without having to open yap again."""
+        if may_type() or may_listen():
+            self.start_hotkey_listener()
+        else:
+            self.root.after(1000, self.listen_when_allowed)
 
     def open_window(self):
         if not self.window or self.window.poll() is not None:
@@ -372,6 +393,9 @@ class App:
         text = core.plain_punctuation(text)
         if CFG.get("copy_to_clipboard"):
             self._ui(self._copy, text)
+        if not may_type():  # macOS would drop every key without a word
+            self._ui(self._copy, text)
+            raise core.TranscriptionError("Copied. Allow yap in Accessibility to type")
         text = core.ready_for_more(text)
         if not self._wait_for_modifiers_up():
             raise core.TranscriptionError("A key is stuck: find your text in History")
@@ -427,18 +451,64 @@ class App:
             held.discard(key)
             hotkey.release(kind(key))
 
+        read_layout_here()
         listener = keyboard.Listener(on_press=on_press, on_release=on_release)
         listener.daemon = True
         listener.start()
 
 
-def ask_for_permissions():
-    """macOS: without Accessibility the shortcut does nothing. This opens the system's own question, if needed."""
+def read_layout_here():
+    """macOS closes a program that asks for the keyboard layout outside its main thread, and pynput's listener does.
+    Ask here, on the main thread, and give the listener the answer."""
     if sys.platform != "darwin":
         return
     try:
+        import contextlib
+
+        from pynput.keyboard import _darwin
+
+        with _darwin.keycode_context() as layout:
+            _darwin.keycode_context = lambda: contextlib.nullcontext(layout)
+    except Exception as e:  # noqa: BLE001 (another version of pynput)
+        core.log(f"keyboard layout: {e}")
+
+
+def may_type() -> bool:
+    """macOS: is yap allowed under Accessibility? It can record without that, but not type."""
+    try:
         import HIServices
 
+        return bool(HIServices.AXIsProcessTrusted())
+    except Exception:  # noqa: BLE001 (another system)
+        return True
+
+
+def may_listen() -> bool:
+    """macOS: is yap allowed under Input Monitoring?"""
+    try:
+        import Quartz
+
+        return bool(Quartz.CGPreflightListenEventAccess())
+    except Exception:  # noqa: BLE001 (another system)
+        return True
+
+
+def ask_for_permissions():
+    """macOS: opens the system's own question, if yap isn't allowed under Accessibility.
+
+    macOS allows one exact copy of an app. After an update the switch still looks on, but no longer counts, so that
+    old entry is removed first.
+    """
+    if sys.platform != "darwin" or may_type():
+        return
+    try:
+        import HIServices
+        from Foundation import NSBundle
+
+        if getattr(sys, "frozen", False):
+            for service in ["Accessibility"] + ([] if may_listen() else ["ListenEvent"]):
+                subprocess.run(["tccutil", "reset", service, NSBundle.mainBundle().bundleIdentifier()],
+                               capture_output=True, timeout=10)
         HIServices.AXIsProcessTrustedWithOptions({HIServices.kAXTrustedCheckOptionPrompt: True})
     except Exception as e:  # noqa: BLE001
         core.log(f"couldn't check permissions: {e}")

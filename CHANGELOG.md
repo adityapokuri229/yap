@@ -2,6 +2,15 @@
 
 yap updates itself, so you don't have to do anything to get a new version. The newest version is at the top.
 
+## 0.3.9 (2026-12-31)
+
+Three fixes for the **Mac**:
+
+- The text goes where your cursor is. Before, yap's pill became the active window and swallowed it.
+- yap no longer closes by itself on newer versions of macOS.
+- If macOS doesn't let yap type, the pill says so and the text is copied, so you can paste it. After a new version, yap also asks for
+  the permission again by itself, and starts working as soon as you allow it.
+
 ## 0.3.8 (2026-12-31)
 
 - **Mac:** yap connects to Groq on every Mac. Before, it said "Can't reach Groq" unless Python was installed. Updates failed for the

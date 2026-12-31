@@ -26,6 +26,16 @@ jobs:
           pip install -r requirements.txt
           python tests/windows_keys.py
         shell: bash
+      - name: Real keys on a Mac
+        if: runner.os == 'macOS'
+        run: |
+          pip install -r requirements.txt
+          python tests/mac_keys.py app & app=$!
+          sleep 6
+          python tests/mac_keys.py "the text arrives where the cursor is"
+          python tests/mac_keys.py "and a second time"
+          kill $app
+        shell: bash
       - name: Everything compiles
         if: runner.os == 'Linux'
         run: |

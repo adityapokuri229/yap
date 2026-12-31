@@ -149,8 +149,8 @@ pythonw yap.py
 3. Right-click yap and choose **Open** the first time. If macOS still refuses, go to **System Settings → Privacy & Security** and
    choose **Open Anyway**. The warning appears because the app isn't signed with a paid Apple certificate.
 4. Paste your key.
-5. Allow yap in **System Settings → Privacy & Security** under **Microphone**, **Accessibility** and **Input Monitoring**. Then
-   quit yap and open it again.
+5. Allow yap in **System Settings → Privacy & Security** under **Microphone**, **Accessibility** and **Input Monitoring**. If
+   the shortcut does nothing after that, quit yap and open it again.
 
 **Use**
 
@@ -175,7 +175,7 @@ yap updates itself. It looks for a new version shortly after it starts and then 
 new version starts on your computer, and restarts. It never does this while you are dictating.
 
 - **macOS:** after an update, macOS may ask for Accessibility and Input Monitoring again, because the app isn't signed with a paid
-  Apple certificate. If the shortcut stops working, switch yap off and on again in both lists.
+  Apple certificate. Allow yap again when it asks.
 - **Windows, updating from a version before 0.3.0:** the update is installed, but yap doesn't start again by itself. Open it once
   from the Start menu. From 0.3.0 on it restarts by itself.
 - **Linux, if you used the one-line command before 0.3.0:** that copy never updated itself. Run the command once more; the new
@@ -193,6 +193,7 @@ journalctl --user -u yap -f
 |---|---|
 | Nothing happens when you hold the keys (Linux) | Log out and back in after installing, so that your user is in the `input` group. |
 | Nothing happens when you hold the keys (macOS) | Allow yap under Accessibility and Input Monitoring, then open it again. |
+| **Copied. Allow yap in Accessibility to type** (macOS) | Paste the text with `Cmd + V`. Then allow yap under Accessibility. |
 | Nothing happens when you hold the keys (Windows) | Up to version 0.3.4: close yap's window first, it only listens after that. Also, Windows doesn't let normal programs type into a program that runs as administrator. Try another program. |
 | **Your microphone is silent or muted** | Check the input device in your system's sound settings. |
 | **No microphone found** (Windows, macOS) | Connect one, or allow the microphone in the privacy settings. |
