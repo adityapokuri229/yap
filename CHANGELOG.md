@@ -2,6 +2,11 @@
 
 yap updates itself, so you don't have to do anything to get a new version. The newest version is at the top.
 
+## 0.3.7 (2026-12-31)
+
+- Two dictations in a row no longer stick together ("Hello.How are you?"): yap ends every sentence with a space. A single word, such
+  as an email address, stays without one.
+
 ## 0.3.6 (2026-12-31)
 
 - New switch, **Tidy up with Alt**: `Ctrl + Shift` types your words as you said them, and `Ctrl + Shift + Alt` tidies them up. You

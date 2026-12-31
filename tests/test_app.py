@@ -121,7 +121,7 @@ def hold(seconds, *other):
 def test_dictation():
     Stream.sound = speech(9000)
     got = hold(0.5)
-    assert typed == ["Hello."] and pill == ["show", "hide"]
+    assert typed == ["Hello. "] and pill == ["show", "hide"]
     assert [how for how, *_ in got] == ["streamed"], "the voice is sent while talking"
     assert got[0][1].startswith(Stream.sound[:6400]), "nothing is missing at the start"
     assert core.load_history()[0]["text"] == "Hello."
@@ -144,7 +144,7 @@ def test_a_capital_letter_does_not_block_the_shortcut():
     Listener.release("shift")
     Listener.release(KeyCode("a", 65))  # Shift was let go first
     hold(0.4)
-    assert typed == ["Hello."]
+    assert typed == ["Hello. "]
 
 
 def test_a_lost_release_does_not_block_the_shortcut():
@@ -154,7 +154,7 @@ def test_a_lost_release_does_not_block_the_shortcut():
         hold(0.4)
     finally:
         yap.is_down = before
-    assert typed == ["Hello."]
+    assert typed == ["Hello. "]
 
 
 def test_first_start_listens_while_the_window_is_open():
@@ -202,7 +202,7 @@ def test_bluetooth_headsets_wait_for_the_real_start():
     assert not streams
     hold(0.4)
     Stream.name = "Built-in Microphone"
-    assert typed == ["Hello."]
+    assert typed == ["Hello. "]
 
 
 def test_esc_cancels():
@@ -212,7 +212,7 @@ def test_esc_cancels():
 def test_a_changed_headset_is_found_again():
     Stream.broken = 1
     hold(0.4)
-    assert typed == ["Hello."]
+    assert typed == ["Hello. "]
 
 
 def test_problems_are_explained():
@@ -228,13 +228,13 @@ def test_problems_are_explained():
     core.transcribe = transcribe
     assert pill[-1] == "Something went wrong, try again"
     hold(0.4)
-    assert typed == ["Hello."], "and it works again afterwards"
+    assert typed == ["Hello. "], "and it works again afterwards"
 
 
 def test_lists_are_typed_without_sending():
     typed.clear()
     app.type_text("To buy:\n1) Milk")
-    assert typed == ["To buy:", "<enter>", "1) Milk"]
+    assert typed == ["To buy:", "<enter>", "1) Milk "]
 
 
 def test_page_is_complete():

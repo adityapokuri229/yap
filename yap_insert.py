@@ -222,7 +222,7 @@ class Inserter:
 
     def deliver(self, origin: Origin, text: str) -> bool:
         """False: the app refused; ask the user to click the pill."""
-        text = core.plain_punctuation(text)
+        text = core.ready_for_more(core.plain_punctuation(text))
         if self._still_there(origin):
             return self._at_cursor(text, origin.field)
         if on_main(self.fields.fill, origin.field, text):
@@ -232,7 +232,7 @@ class Inserter:
 
     def deliver_on_click(self, origin: Origin, text: str) -> bool:
         """The user clicked the waiting pill: go back to where they started, or use the cursor if they're there."""
-        text = core.plain_punctuation(text)
+        text = core.ready_for_more(core.plain_punctuation(text))
         if not self.shell.ready:
             return self._at_cursor(text, None)
         target = origin.window.get("id")

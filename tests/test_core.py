@@ -272,6 +272,18 @@ def test_thank_you():
     assert core.filter_text("See you.", b"".join(quiet(100))) == "See you."
 
 
+def test_dictations_do_not_stick_together():
+    more = core.ready_for_more
+    assert more("Hello.") + more("How are you?") == "Hello. How are you? "
+    assert more("see you") == "see you " and more("To buy:\n1) Milk\n2) Eggs").endswith("Eggs ")
+    assert more("john@gmail.com") == "john@gmail.com" and more("") == ""
+    try:
+        import yap_insert
+    except (ImportError, ValueError):
+        return  # not Linux
+    assert yap_insert.join(" ", more("Hello.")) == "Hello. ", "never two spaces"
+
+
 def test_hotkey():
     log = []
     hk = core.HoldHotkey(30, lambda: log.append("start"), lambda: log.append("stop"),

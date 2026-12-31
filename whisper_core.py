@@ -27,7 +27,7 @@ class _LazyNumpy:
 
 np = _LazyNumpy()
 
-__version__ = "0.3.6"
+__version__ = "0.3.7"
 
 CONFIG_PATH = os.path.expanduser("~/.config/yap/config.json")
 HISTORY_PATH = os.path.expanduser("~/.config/yap/history.jsonl")
@@ -789,6 +789,14 @@ def full_prompt(cfg: dict) -> str:
 def clean_whisper(text: str, pcm: bytes, prompt: str) -> str:
     """Remove what Whisper makes up when it hears silence."""
     return _drop_echo(filter_text(text, pcm), prompt)
+
+
+def ready_for_more(text: str) -> str:
+    """End with a space, so the next dictation doesn't stick to this one: apps don't tell what is in the field.
+
+    Not after a single word without punctuation: that can be an email address or a name in a form.
+    """
+    return text + " " if " " in text or text[-1:] in tuple(".,!?;:\u2026\u0964") else text
 
 
 def transcribe(pcm: bytes, cfg: dict, backup=None, offline=False, upload=None) -> str:

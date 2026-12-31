@@ -372,6 +372,7 @@ class App:
         text = core.plain_punctuation(text)
         if CFG.get("copy_to_clipboard"):
             self._ui(self._copy, text)
+        text = core.ready_for_more(text)
         if not self._wait_for_modifiers_up():
             raise core.TranscriptionError("A key is stuck: find your text in History")
         # Line breaks are typed as Shift+Enter so chat apps don't send mid-message.
